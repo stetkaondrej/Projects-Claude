@@ -111,7 +111,7 @@ h1 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; margin: 0; margi
 .prepinac button { min-height: 38px; padding: 0 16px; border-radius: 19px; font-weight: 600; color: var(--napasu); white-space: nowrap; }
 .prepinac button[aria-pressed=true] { background: linear-gradient(#fff, #e9f0ff); color: #14255c; box-shadow: 0 2px 6px #00103a59; }
 .hrdina { display: grid; gap: 28px; }
-.popis { margin: 0; color: var(--napasu); }
+.popis { margin: 0; color: #fff; }
 .castka { font-size: clamp(34px, 10.5vw, 72px); font-weight: 800; line-height: 1.02; letter-spacing: -.03em; margin: 2px 0 18px; white-space: nowrap; }
 .pas dl { display: flex; flex-wrap: wrap; gap: 14px 32px; margin: 0; }
 .pas dt { font-size: 14px; color: var(--napasu); }
@@ -157,7 +157,7 @@ h1 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; margin: 0; margi
 .odznak { background: var(--akcent); color: #251c00; font-size: 13px; line-height: 20px; min-width: 20px; padding: 0 6px; border-radius: 10px; text-align: center; font-weight: 700; }
 .horni { display: none; }
 .dolni { position: fixed; z-index: 5; inset: auto 10px calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: space-between; padding: 5px; background: var(--plove); border-radius: 30px; }
-.dolni a { flex: 1 1 auto; padding: 0 2px; flex-direction: column; justify-content: center; gap: 2px; height: 58px; font-size: 13px; color: var(--ink2); border-radius: 25px; }
+.dolni a { flex: 1 1 auto; padding: 0 2px; flex-direction: column; justify-content: center; gap: 2px; height: 58px; font-size: 11px; color: var(--ink2); border-radius: 25px; white-space: nowrap; }
 .dolni a[aria-current] { color: var(--odkaz); font-weight: 700; background: light-dark(#ffffffd9, #ffffff1c); box-shadow: inset 0 1px 0 var(--lesk); }
 .dolni .odznak { position: absolute; top: 3px; left: calc(50% + 6px); }
 
@@ -231,7 +231,7 @@ main .ukol { background: radial-gradient(18em 8em at 90% -20%, #ffffffb3, transp
 /* ---------- pohyby ---------- */
 main select, main input:not([type=file]), dialog select, dialog input:not([type=checkbox], [type=radio]) { height: 46px; border: 1px solid var(--linka); border-radius: 14px; background: var(--pole); padding: 0 12px; font-size: 16px; }
 .filtry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.filtry select { width: 100%; } .filtry select:last-child { grid-column: 1 / -1; }
+.filtry select { width: 100%; }
 .souhrn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; max-width: none; color: var(--ink2); }
 .cip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 18px; background: var(--plocha); color: var(--ink); font-weight: 600; }
 .cip .ik { width: 16px; height: 16px; }
@@ -341,12 +341,24 @@ dialog::backdrop { background: light-dark(#17305c57, #02060e8c); }
 .cast { border: 1px solid var(--linka); border-radius: 20px; background: var(--pole); margin: 0 0 12px; padding: 6px 12px 12px; display: grid; gap: 8px; } .cast legend { float: left; width: 100%; padding: 0; font-size: 14px; font-weight: 600; color: var(--ink2); } .cast select { width: 100%; }
 .castRadek { display: flex; align-items: center; gap: 8px; font-weight: 700; } dialog .castRadek input { flex: 1; height: 54px; font-size: 24px; font-weight: 700; }
 .zbytek { font-size: 15px; line-height: 1.35; } .ctverec.bez { border: 0 !important; }
+/* ---------- mandatorní výdaje ---------- */
+.mandVolba { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; min-height: 52px; padding: 7px 14px; margin-top: 10px; border: 1.5px solid var(--linka); border-radius: 16px; background: var(--pole); line-height: 1.25; }
+.mandVolba[aria-checked=true] { border-color: var(--odkaz); } .mandVolba b { display: block; font-weight: 600; font-size: 15px; color: var(--ink); } .cast .mandVolba, .rucni .mandVolba { margin-top: 0; }
+.ctverec { width: 26px; height: 26px; border: 2px solid var(--ink2); border-radius: 7px; display: grid; place-items: center; flex: none; }
+.ctverec i { width: 12px; height: 3px; border-radius: 2px; background: #fff; } [aria-checked=mixed] > .ctverec { background: var(--tlacitko); border-color: var(--tlacitko); }
+.prumerna { pointer-events: none; } .prumerna em { position: absolute; inset-inline: 58px 0; border-top: 2px dashed var(--ink); }
+.kategorie .mandPrij { padding: 0 0 8px; } .kategorie .mandPrij li { border: 0; } .kategorie .mandPrij button { padding: 5px 0; } .mandPrij .nazev, .mandPrij .kolik { font-weight: 500; font-size: 15px; } .kategorie details { margin: 0 0 8px 52px; } .kategorie details button { grid-template-columns: minmax(0, 1fr); } .kategorie details button > :not(.znak) { grid-column: 1; }
+.kategorie .dvojtlacitko .ik { width: 18px; height: 18px; } .kategorie .dvojtlacitko .vedlejsi { min-height: 44px; font-size: 15px; }
+#m-hledej { margin-bottom: 6px; } #m-seznam .mandKat { background: none; border: 0; border-top: 1px solid var(--linka); border-radius: 0; box-shadow: none; padding: 0; margin: 0; } #m-seznam .mandKat:first-child { border-top: 0; }
+.mandHlava, .mandKat li { display: flex; align-items: center; gap: 4px; } .mandKat li { padding-inline-start: 18px; border-top: 1px solid var(--linka); }
+.mandKat [role=checkbox] { flex: 1; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 1px 12px; align-items: center; min-height: 56px; padding: 9px 0; } .mandKat [role=checkbox] > .ctverec { grid-row: 1 / span 2; } .mandKat [role=checkbox] > :not(.ctverec) { grid-column: 2; } .mandKat li .kolik { font-weight: 500; } .mandKat .r1 .nazev { flex-basis: 5em; }
+.rozbal .ik { transition: transform .15s; } .rozbal[aria-expanded=true] .ik { transform: rotate(90deg); }
 #hlaska { position: fixed; z-index: 9; left: 50%; translate: -50%; bottom: calc(162px + env(safe-area-inset-bottom, 0px)); width: max-content; max-width: calc(100vw - 32px); background: #0c1830e0; border-color: #ffffff33; --lesk: #ffffff40; color: #fff; padding: 6px 8px 6px 18px; min-height: 50px; border-radius: 25px; display: flex; align-items: center; gap: 14px; }
 #hlaska button { display: inline-flex; gap: 6px; align-items: center; min-height: 40px; padding: 0 10px; font-weight: 700; color: var(--akcent); }
 #tip { position: fixed; z-index: 10; pointer-events: none; white-space: pre-line; background: #0c1830e6; border-color: #ffffff33; --lesk: #ffffff40; color: #fff; font-size: 14px; line-height: 1.4; padding: 8px 14px; border-radius: 14px; max-width: 260px; }
 
 @media (min-width: 640px) {
-  .filtry { grid-template-columns: repeat(5, minmax(0, 1fr)); } .filtry select:last-child { grid-column: auto; }
+  .filtry { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .proKoho { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
   .inbox li { grid-template-columns: minmax(0, 1fr) 320px; align-items: center; }
   .volby { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -360,13 +372,17 @@ dialog::backdrop { background: light-dark(#17305c57, #02060e8c); }
   .sloupcove li:nth-child(2) { border-top: 0; }
 }
 @media (min-width: 900px) {
+  .dva { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+}
+/* pět záložek vedle názvu a tlačítek se vejde až na širokou obrazovku, jinak zůstává nabídka dole */
+@media (min-width: 1280px) {
   body { padding-bottom: 0; }
   .dolni { display: none; }
   .horni { display: flex; gap: 2px; padding: 3px; border-radius: 24px; }
-  .horni a { gap: 8px; height: 40px; padding: 0 14px; border-radius: 20px; font-weight: 600; color: var(--ink2); }
+  h1 { white-space: nowrap; } .horni a { gap: 7px; height: 40px; padding: 0 11px; border-radius: 20px; font-weight: 600; color: var(--ink2); }
   .horni a[aria-current] { background: light-dark(#fff, #ffffff2b); color: var(--ink); box-shadow: inset 0 1px 0 var(--lesk); }
   .horni .ik { width: 18px; height: 18px; }
-  .hlava { min-height: 80px; } .dva { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .hlava { min-height: 80px; }
   #hlaska { bottom: 24px; }
   .pridat { position: static; width: auto; height: 44px; padding: 0 16px; border-radius: 22px; display: inline-flex; align-items: center; gap: 8px; font-weight: 700; flex: none; }
   .pridat .ik { width: 18px; height: 18px; } .pridat span { position: static; width: auto; height: auto; clip-path: none; }
@@ -393,7 +409,7 @@ dialog::backdrop { background: light-dark(#17305c57, #02060e8c); }
 }
 @media (max-width: 420px) {
   .prepinac button { padding: 0 12px; } .obdobi strong { font-size: 17px; min-width: 8em; }
-  .osa { padding-inline-start: 60px; } .cary span::after { inset-inline-start: 60px; } .dvojice { gap: 0; }
+  .osa { padding-inline-start: 60px; } .cary span::after, .prumerna em { inset-inline-start: 60px; } .dvojice { gap: 0; }
   .name { white-space: normal; min-width: 116px; line-height: 1.2; }
 }
 @media (prefers-reduced-motion: no-preference) {

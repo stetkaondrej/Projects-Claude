@@ -64,6 +64,20 @@ Hodí se třeba pro převody na Revolut, ze kterých platí víc lidí. V detail
 `rozdelCastku` v `data.js`: `D.platby` jsou celé platby, `D.tx` je seznam po částech a z něj se
 počítají všechny součty. Okno kreslí `kresliCasti` v `app.js`.
 
+## Mandatorní výdaje
+
+Záložka **Mandatorní** ukazuje nutné výdaje: měsíční průměr, vývoj po měsících, z čeho se skládají a co se
+změnilo. Průměr se počítá z úplných měsíců, stejně jako průměry kategorií v Nastavení.
+
+Co je mandatorní, určuje uživatel. Aplikace nic neoznačí sama, jen nabídne platby, které se opakují.
+
+- **Přidat nebo odebrat výdaje** na záložce: celá kategorie, nebo jednotliví příjemci.
+- **Mandatorní výdaj** v detailu platby v Pohybech: podle volby *Zapamatovat pro* platí pro celého příjemce,
+  jen pro některé jeho platby, nebo pro jedinou platbu. Jde to i u části rozdělené platby a u ruční platby.
+
+Ukládá se jako `m`: `'a'` (ano) nebo `'n'` (výjimka) u kategorie, pravidla příjemce, platby nebo její části.
+Přesnější nastavení přebíjí obecnější. Počítají to `mandatorni` a `mandZmeny` v `data.js`, kreslí `strankaMand` v `app.js`.
+
 ## Vyhodnocení podle osob
 
 Nahoře ve Vyhodnocení jsou dvě volby: **pro koho** a **za jaké období** (celý rok,

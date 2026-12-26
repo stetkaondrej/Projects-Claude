@@ -7,8 +7,8 @@
 const S = {
   vypisy: {},        /* id výpisu -> výpis s pohyby                       */
   kategorie: {},     /* vlastní kategorie, přejmenování a měsíční limity  */
-  pravidla: {},      /* klíč příjemce -> { c: kategorie, n: název, o: osoba }   */
-  zmeny: {},         /* id jednoho pohybu -> { c, n, o, cast: [{ a: částka, c, o }] } */
+  pravidla: {},      /* klíč příjemce -> { c: kategorie, n: název, o: osoba, m: mandatorní 'a' nebo 'n' } */
+  zmeny: {},         /* id jednoho pohybu -> { c, n, o, m, cast: [{ a: částka, c, o, m }] } */
   karty: {},         /* poslední 4 čísla karty -> { o: osoba }            */
   rucni: {},         /* ručně přidané platby: id -> { d, a, n, c, o, h: hotově, sp: id platby z výpisu } */
   osoby: {}          /* štítky "pro koho": id -> { n: jméno }             */
@@ -86,6 +86,7 @@ function najdiPravidlo(t, klic) {
   const cisloKarty = t.w && S.pravidla[klicCasti(klic, 'k', t.w)];   /* pravidlo z doby, kdy karta ještě neměla jméno */
   for (const p of [S.pravidla[D.podobne[zaklad(klic)]], S.pravidla[klic], cisloKarty, ...casti])
     if (p) for (const f of ['c', 'n', 'o']) if (p[f]) out[f] = p[f];
+  for (const p of [S.pravidla[klic], cisloKarty, ...casti]) if (p?.m) out.m = p.m;   /* mandatorní se na jiné pobočky nepřenáší */
   return out;
 }
 
@@ -120,6 +121,8 @@ function zarad(t, v, vlastni) {
   const zvolena = osoba(zm.o) ? zm.o : osoba(pr.o) ? pr.o : '';   /* může být i "karta" = podle toho, kdo platil */
   const os = osoba(zvolena) || (D.osoby[k.os] ? k.os : majitel || 'rodina');
   const duvodO = osoba(zm.o) ? 'rucne' : osoba(pr.o) ? 'pravidlo' : D.osoby[k.os] ? 'kategorie' : majitel ? 'karta' : t.w ? 'bezjmena' : 'ucet';
+  /* mandatorní výdaj: ruční změna, pravidlo, jinak podle celé kategorie. mandE = řečeno výslovně 'a' (ano), nebo 'n' (ne) */
+  const mandE = zm.m || pr.m || '';
   const nazvyTypu = { hotovost: 'Výběr hotovosti', splatka: 'Splátka kreditní karty', urok: 'Úrok', odmena: 'Odměna za placení kartou' };
   const jmeno = zm.n || (rucni && t.m) || pr.n || (z && z[1]) || nazvyTypu[t.t]
     || (t.m ? nadpis(t.m) : t.n ? nadpis(t.n) : t.x && t.x.length < 40 ? t.x : t.q ? 'Účet ' + t.q : 'Platba');
@@ -127,11 +130,13 @@ function zarad(t, v, vlastni) {
     id: t.i, t, d: t.d, m: t.d.slice(0, 7), a: t.a, u: t.a, klic,   /* u = kolik se počítá do součtů */
     rucni, hotove: rucni && !!t.r.h,
     jmeno, kat, duvod, os, duvodO, zvolena,
+    mandE, mand: jeMand(k, mandE),
     druh: k.d, g: k.g, typ: v.typ, vypis: v.id,
     kdo: t.w ? (majitel ? D.osoby[majitel].n : (S.karty[t.w] && S.karty[t.w].n) || 'Karta ' + t.w) : rucni ? (t.r.h ? 'Hotově' : 'Přidáno ručně') : 'Převody a účet',
     hledat: textHledani(jmeno, t, kat, os)
   };
 }
+const jeMand = (k, vyslovne) => k.d === 'v' && (vyslovne || k.m) === 'a';
 const textHledani = (jmeno, t, kat, os, castka) => norm([jmeno, t.m, t.n, t.x, t.l, t.q, D.kat[kat].n, D.osoby[os].n, Math.abs(t.a), castka].join(' '));
 
 /* ---------- Jedna platba rozdělená na části ----------
@@ -142,17 +147,17 @@ function rozdelCastku(r) {
   if (!Array.isArray(casti)) return [r];
   let zbyva = Math.round(Math.abs(r.a) * 100);
   const cast = (id, hal, kat, os, navic) => { const a = sm * hal / 100, k = D.kat[kat];
-    out.push({ ...r, id: `${r.id}#${id}`, castZ: r.id, celkem: r.a, a, u: a, kat, os, druh: k.d, g: k.g, hledat: textHledani(r.jmeno, r.t, kat, os, Math.abs(a)), ...navic }); };
+    out.push({ ...r, id: `${r.id}#${id}`, castZ: r.id, celkem: r.a, a, u: a, kat, os, druh: k.d, g: k.g, mand: jeMand(k, navic?.mandE || r.mandE), hledat: textHledani(r.jmeno, r.t, kat, os, Math.abs(a)), ...navic }); };
   casti.forEach((x, i) => {
     const hal = Math.min(zbyva, Math.round(x.a * 100));
     if (!(hal > 0)) return;
     zbyva -= hal;
-    cast(i, hal, D.kat[x.c] ? x.c : r.kat, D.osoby[x.o] ? x.o : r.os, { duvodO: 'rucne', zvolena: '' });
+    cast(i, hal, D.kat[x.c] ? x.c : r.kat, D.osoby[x.o] ? x.o : r.os, { duvodO: 'rucne', zvolena: '', mandE: x.m || r.mandE });
   });
   if (!out.length) return [r];
   r.zakladKat = r.kat; r.zakladOs = r.os;
   if (zbyva) cast('z', zbyva, r.kat, r.os);
-  else { const nej = [...out].sort((a, b) => Math.abs(b.a) - Math.abs(a.a))[0]; Object.assign(r, { kat: nej.kat, os: nej.os, druh: nej.druh, g: nej.g }); }
+  else { const nej = [...out].sort((a, b) => Math.abs(b.a) - Math.abs(a.a))[0]; Object.assign(r, { kat: nej.kat, os: nej.os, druh: nej.druh, g: nej.g, mand: nej.mand }); }
   r.casti = out;
   return out;
 }
@@ -201,7 +206,7 @@ function prepocti() {
   D.kat = sestavKategorie();
   D.osoby = sestavOsoby();
   D.podobne = {};
-  for (const k in S.pravidla) { const z = S.pravidla[k] && zaklad(k); if (z && (!D.podobne[z] || k === z)) D.podobne[z] = k; }
+  for (const k in S.pravidla) { const p = S.pravidla[k], z = p && (p.c || p.n || p.o) && zaklad(k); if (z && (!D.podobne[z] || k === z)) D.podobne[z] = k; }
   const vypisy = Object.values(S.vypisy).sort((a, b) => a.od < b.od ? -1 : 1);
   const vlastni = new Set(vypisy.map(v => v.ucet));
   D.vypisy = vypisy;
@@ -354,10 +359,39 @@ function pravidelne() {
       if (mes.size < Math.ceil(posl.length * 0.65) || g.length > mes.size * 1.5) continue;
       const c = g.map(x => -x.a).sort((a, b) => a - b), med = c[c.length >> 1];
       if (med < 50 || g.filter(x => Math.abs(-x.a - med) <= med * 0.3).length < g.length * 0.7) continue;
-      out.push({ klic, jmeno: g[0].jmeno, kat: g[0].kat, castka: med });
+      const pod = skupiny.length > 1 ? klicCasti(klic, 'a', CASTI.a(g[0].t)) : klic;   /* pravidlo, které vybere jen tyhle platby */
+      out.push({ klic, pod, jmeno: g[0].jmeno, kat: g[0].kat, castka: med, d: g[0].d, zprava: g[0].t.x || '', mand: g.every(x => x.mand), odmitnuto: g.some(x => x.mandE === 'n') });
     }
   }
   return out.sort((a, b) => b.castka - a.castka);
+}
+
+/* ---------- Mandatorní výdaje: co je označené, kolik to dělá v jednotlivých měsících a v průměru ----------
+   Průměr se počítá z úplných měsíců, stejně jako průměry kategorií v Nastavení. */
+function mandatorni() {
+  const n = D.uplne.length || 1, uplne = new Set(D.uplne), nic = () => ({ prumer: 0, n: 0, mes: {} });
+  const x = { ...nic(), g: {}, kat: {} };
+  for (const r of D.tx) {
+    if (!r.mand) continue;
+    const k = x.kat[r.kat] ??= { ...nic(), id: r.kat, prij: {} }, p = k.prij[r.klic] ??= { ...nic(), klic: r.klic, kat: r.kat, jmeno: r.jmeno, posl: r };
+    for (const e of [x, k, p]) { e.n++; e.mes[r.m] = (e.mes[r.m] || 0) - r.u; if (uplne.has(r.m)) e.prumer -= r.u / n; }
+    const g = x.g[r.m] ??= {}; g[r.g] = (g[r.g] || 0) - r.u;
+  }
+  return x;
+}
+
+/* Co se u mandatorních výdajů změnilo: poslední 3 úplné měsíce proti těm předchozím, nová a chybějící platba */
+function mandZmeny(x) {
+  const u = D.uplne, nove = u.slice(-3), stare = u.slice(0, -3), out = [];
+  if (stare.length < 2) return out;
+  const prumer = (p, mes) => { const c = mes.map(m => p.mes[m]).filter(c => c > 0); return c.length ? soucet(c, v => v) / c.length : 0; };
+  for (const p of Object.values(x.kat).flatMap(k => Object.values(k.prij))) {
+    const kdy = u.filter(m => p.mes[m] > 0), ted = prumer(p, nove), driv = prumer(p, stare);
+    if (!p.mes[u.at(-1)] && u.slice(-6, -1).every(m => p.mes[m] > 0)) out.push({ druh: 'chybi', p, ted: 0, driv: prumer(p, u.slice(-6, -1)), rozdil: 0 });
+    else if (!driv && kdy.length > 1) out.push({ druh: 'nova', p, od: kdy[0], ted, driv, rozdil: ted });
+    else if (kdy.length >= u.length * 0.65 && Math.abs(ted - driv) >= Math.max(50, driv * 0.05)) out.push({ druh: ted > driv ? 'vic' : 'min', p, ted, driv, rozdil: Math.abs(ted - driv) });
+  }
+  return out.sort((a, b) => (b.druh === 'chybi') - (a.druh === 'chybi') || b.rozdil - a.rozdil);
 }
 
 /* ---------- K prověření: vzorce, které se vyplatí zkontrolovat ---------- */
