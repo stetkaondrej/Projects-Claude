@@ -170,7 +170,7 @@ přiřazení se vrátí.
 | `obchodnici.js` | Kategorie a slovník obchodníků | lehká, začni tady |
 | `styl.css` | Barvy a skleněný vzhled, barvy jsou úplně nahoře (`--svetlo1` až `4` je pozadí, `--sklo…` panely) | lehká |
 | `index.html` | Kostra stránky | lehká |
-| `ikona.svg`, `ikona-180.png`, `ikona-1024.png` | Ikona aplikace: do záložky prohlížeče, na plochu telefonu a velká do Zkratek | lehká |
+| `ikona.svg`, `ikona-180.png`, `ikona-1024.png` | Ikona aplikace. Pozor: při „Přidat na plochu“ ze Safari použije iPhone ikonu, kterou artefaktu kreslí Claude, ne tuhle. Na plochu ji dostane jen aplikace Zkratky (soubor `ikona-1024.png`) | lehká |
 | `data.js` | Zařazování, součty, průměry, pravidelné platby | střední |
 | `app.js` | Co se kreslí a co se stane po klepnutí | střední |
 | `vypis.js` | Čtení PDF výpisů | těžká |
