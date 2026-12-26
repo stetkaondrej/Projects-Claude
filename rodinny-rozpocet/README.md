@@ -1,8 +1,8 @@
 # Rodinný rozpočet
 
 Aplikace přečte PDF výpisy z České spořitelny (běžný účet i kreditní karta),
-rozdělí platby do kategorií a ukáže, kam peníze šly. Každou platbu jde
-přeřadit do jiné kategorie, podobně jako v George.
+rozdělí platby do kategorií a ukáže, kam peníze šly. U každé platby jde změnit
+kategorii a štítek, pro koho je. Aplikace si to pamatuje i pro další výpisy.
 
 **V tomhle repozitáři je jen kód.** Repozitář je veřejný, takže sem nepatří
 žádné výpisy, jména, čísla účtů ani vlastní pravidla. Ta jsou v soukromé
@@ -12,19 +12,21 @@ databázi aplikace na claude.ai a vidí je jen vlastník a pozvaní editoři.
 
 | Záložka | K čemu je |
 |---|---|
-| **Přehled** | Útrata, příjmy a zůstatek za měsíc nebo rok, kategorie proti průměru |
-| **Pohyby** | Hledání a filtry, klepnutím na platbu změníš kategorii nebo název |
-| **Pohyby › K zařazení** | Příjemci, které aplikace nepoznala. Vybereš kategorii a hotovo |
-| **Vyhodnocení** | Příjmy a výdaje po měsících, tabulka kategorií, největší příjemci, pravidelné platby, co prověřit |
-| **Nastavení** | Nahrání výpisů, limity, vlastní kategorie, jména ke kartám, export do CSV |
+| **Přehled** | Útrata, příjmy a zůstatek za měsíc nebo rok, kategorie proti průměru, přepínání podle osoby |
+| **Nahrát výpis** (tlačítko nahoře) | Přidání dalších výpisů: girokonto i kreditní karty |
+| **Pohyby** | Hledání a filtry, klepnutím na platbu změníš kategorii, štítek nebo název |
+| **Pohyby › K zařazení** | Příjemci, které aplikace nepoznala. Vybereš kategorii, případně štítek, a hotovo |
+| **Vyhodnocení** | Příjmy a výdaje po měsících, tabulka kategorií a osob, největší příjemci, pravidelné platby, co prověřit |
+| **Nastavení** | Štítky, čí je která karta, limity, vlastní kategorie, zapamatovaná pravidla, export do CSV |
 
 ## Jak každý měsíc přidat nový výpis
 
 1. V George nebo internetovém bankovnictví stáhni výpis v PDF.
-2. V aplikaci otevři **Nastavení** a vyber soubor (může jich být víc najednou).
+2. V aplikaci klepni nahoře na **Nahrát výpis** a vyber soubor (může jich být víc najednou).
+   Účet i kartu pozná aplikace sama. Vidíš tam i to, do kdy výpisy máš a který chybí.
 3. Aplikace zkontroluje, že počáteční zůstatek + pohyby = konečný zůstatek.
-   Stejný výpis podruhé nenahraje.
-4. V **Pohyby › K zařazení** doplň kategorie u nových příjemců.
+   Stejný výpis podruhé nezapočítá, i kdyby se soubor jmenoval jinak.
+4. Známé příjemce zařadí podle tvých dřívějších voleb. Zbytek doplníš v **Pohyby › K zařazení**.
 
 PDF se čte přímo v prohlížeči, nikam se neposílá. Do databáze se uloží jen pohyby.
 
@@ -33,12 +35,35 @@ PDF se čte přímo v prohlížeči, nikam se neposílá. Do databáze se ulož�
 Platí první bod, který sedí:
 
 1. ruční změna u jedné platby
-2. tvoje pravidlo pro příjemce (vzniká, když necháš zaškrtnuté „Použít pro všechny platby“)
+2. tvoje pravidlo pro příjemce, nejdřív pro konkrétní zprávu, potom pro všechny jeho platby
 3. druh pohybu (výběr hotovosti, úrok, mzda, převod mezi vlastními účty)
 4. slovník obchodníků v souboru `obchodnici.js`
 5. zpráva pro příjemce (třeba „oběd“ nebo „pojištění“)
 
 Co nesedí nikam, skončí v Nezařazených.
+
+## Jak se rozhoduje, pro koho výdaj je
+
+1. ruční změna u jedné platby
+2. tvoje pravidlo pro příjemce
+3. společné kategorie (bydlení, potraviny, energie…) patří Rodině
+4. osobní kategorie (oblečení, sport, restaurace…) tomu, čí kartou se platilo
+5. vratka z obchodu dostane stejný štítek jako poslední nákup tam
+
+Co patří Rodině a co se řídí kartou, změníš v Nastavení tužkou u kategorie.
+
+## Co si aplikace pamatuje
+
+Když měníš platbu, dole vybereš, pro co to platí:
+
+- **všechny platby příjemci**: použije se na staré i budoucí platby. Pobočky,
+  které se liší jen číslem, bere jako jednoho obchodníka.
+- **jen určitou zprávu**: pro účet, kam posíláš peníze na víc věcí
+  (třeba „Obědy“ a „Výlet“). Rozhoduje první slovo zprávy.
+- **jen tuhle platbu**: výjimka, která ostatní platby neovlivní.
+
+Paměť je uložená zvlášť od výpisů. Když výpis smažeš a nahraješ znovu,
+přiřazení se vrátí.
 
 ## Soubory
 

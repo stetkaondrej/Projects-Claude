@@ -3,8 +3,9 @@
    --------------------------------------------------------------------------
    Tady se dá nejsnáz něco změnit bez znalosti programování:
 
-   KATEGORIE  id: [název, skupina, ikona, druh]
+   KATEGORIE  id: [název, skupina, ikona, druh, komu]
               druh: v = výdaj, p = příjem, x = přesun (nepočítá se do rozpočtu)
+              komu: 'rodina' = společný výdaj, 'karta' = patří tomu, čí kartou se platilo
    ZNACKY     [vzor, název, kategorie]  podle názvu obchodníka na výpisu
    ZPRAVY     [vzor, kategorie]         podle zprávy pro příjemce u převodů
 
@@ -25,35 +26,38 @@ const SKUPINY = {
 };
 
 const KATEGORIE = {
-  bydleni:    ['Bydlení', 'domov', 'house', 'v'],
-  energie:    ['Energie, internet, telefon', 'domov', 'zap', 'v'],
-  pojisteni:  ['Pojištění', 'domov', 'shield-check', 'v'],
-  domacnost:  ['Domácnost a elektronika', 'domov', 'sofa', 'v'],
-  potraviny:  ['Potraviny', 'jidlo', 'shopping-basket', 'v'],
-  restaurace: ['Restaurace a kavárny', 'jidlo', 'utensils', 'v'],
-  auto:       ['Auto', 'doprava', 'car', 'v'],
-  mhd:        ['MHD, vlaky, taxi', 'doprava', 'train-front', 'v'],
-  deti:       ['Děti a škola', 'rodina', 'backpack', 'v'],
-  zdravi:     ['Zdraví a krása', 'rodina', 'heart-pulse', 'v'],
-  drogerie:   ['Drogerie', 'rodina', 'spray-can', 'v'],
-  obleceni:   ['Oblečení a obuv', 'rodina', 'shirt', 'v'],
-  darky:      ['Dárky a charita', 'rodina', 'gift', 'v'],
-  mazlicci:   ['Domácí mazlíčci', 'rodina', 'dog', 'v'],
-  sport:      ['Sport a wellness', 'volno', 'dumbbell', 'v'],
-  kultura:    ['Kultura a zábava', 'volno', 'ticket', 'v'],
-  predplatne: ['Předplatné a aplikace', 'volno', 'repeat', 'v'],
-  dovolena:   ['Dovolená a výlety', 'volno', 'palmtree', 'v'],
-  online:     ['Zásilky a e-shopy', 'ostatni', 'package', 'v'],
-  hotovost:   ['Výběry hotovosti', 'ostatni', 'banknote', 'v'],
-  revolut:    ['Dobití Revolutu', 'ostatni', 'credit-card', 'v'],
-  poplatky:   ['Poplatky, úroky, pokuty', 'ostatni', 'receipt', 'v'],
-  ostatni:    ['Ostatní výdaje', 'ostatni', 'circle-ellipsis', 'v'],
-  nezarazeno: ['Nezařazené', 'ostatni', 'circle-help', 'v'],
-  mzda:       ['Mzda', '', 'briefcase', 'p'],
-  prijem:     ['Ostatní příjmy', '', 'coins', 'p'],
-  prevod:     ['Převody mezi účty', '', 'arrow-left-right', 'x'],
-  sporeni:    ['Spoření a investice', '', 'piggy-bank', 'x']
+  bydleni:    ['Bydlení', 'domov', 'house', 'v', 'rodina'],
+  energie:    ['Energie, internet, telefon', 'domov', 'zap', 'v', 'rodina'],
+  pojisteni:  ['Pojištění', 'domov', 'shield-check', 'v', 'rodina'],
+  domacnost:  ['Domácnost a elektronika', 'domov', 'sofa', 'v', 'rodina'],
+  potraviny:  ['Potraviny', 'jidlo', 'shopping-basket', 'v', 'rodina'],
+  restaurace: ['Restaurace a kavárny', 'jidlo', 'utensils', 'v', 'karta'],
+  auto:       ['Auto', 'doprava', 'car', 'v', 'rodina'],
+  mhd:        ['MHD, vlaky, taxi', 'doprava', 'train-front', 'v', 'karta'],
+  deti:       ['Děti a škola', 'rodina', 'backpack', 'v', 'rodina'],
+  zdravi:     ['Zdraví a krása', 'rodina', 'heart-pulse', 'v', 'karta'],
+  drogerie:   ['Drogerie', 'rodina', 'spray-can', 'v', 'rodina'],
+  obleceni:   ['Oblečení a obuv', 'rodina', 'shirt', 'v', 'karta'],
+  darky:      ['Dárky a charita', 'rodina', 'gift', 'v', 'rodina'],
+  mazlicci:   ['Domácí mazlíčci', 'rodina', 'dog', 'v', 'rodina'],
+  sport:      ['Sport a wellness', 'volno', 'dumbbell', 'v', 'karta'],
+  kultura:    ['Kultura a zábava', 'volno', 'ticket', 'v', 'rodina'],
+  predplatne: ['Předplatné a aplikace', 'volno', 'repeat', 'v', 'karta'],
+  dovolena:   ['Dovolená a výlety', 'volno', 'palmtree', 'v', 'rodina'],
+  online:     ['Zásilky a e-shopy', 'ostatni', 'package', 'v', 'karta'],
+  hotovost:   ['Výběry hotovosti', 'ostatni', 'banknote', 'v', 'rodina'],
+  revolut:    ['Dobití Revolutu', 'ostatni', 'credit-card', 'v', 'karta'],
+  poplatky:   ['Poplatky, úroky, pokuty', 'ostatni', 'receipt', 'v', 'rodina'],
+  ostatni:    ['Ostatní výdaje', 'ostatni', 'circle-ellipsis', 'v', 'karta'],
+  nezarazeno: ['Nezařazené', 'ostatni', 'circle-help', 'v', 'karta'],
+  mzda:       ['Mzda', '', 'briefcase', 'p', 'karta'],
+  prijem:     ['Ostatní příjmy', '', 'coins', 'p', 'karta'],
+  prevod:     ['Převody mezi účty', '', 'arrow-left-right', 'x', 'rodina'],
+  sporeni:    ['Spoření a investice', '', 'piggy-bank', 'x', 'rodina']
 };
+
+/* Štítky "pro koho". Další osoby se přidávají přímo v aplikaci (Nastavení), ne tady. */
+const OSOBY = { rodina: 'Rodina' };
 
 /* Ikony nabízené pro vlastní kategorie */
 const IKONY_VLASTNI = ['tag', 'baby', 'bike', 'music', 'book-open', 'wrench', 'flower-2', 'wine', 'gamepad-2'];

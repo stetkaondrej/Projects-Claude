@@ -13,14 +13,22 @@ const ZALOZKY = [['prehled', 'Přehled', 'chart-pie'], ['pohyby', 'Pohyby', 'lis
 /* P = co má uživatel právě otevřené */
 const P = {
   zalozka: 'prehled', obdobi: '', rok: '',
-  hledej: '', kat: '', kdo: '', kdy: '', klic: '', zobrazeno: 120, razeni: 'datum',
+  osoba: '',                                   /* Přehled jen pro jednu osobu */
+  hledej: '', kat: '', os: '', kdo: '', kdy: '', klic: '', zobrazeno: 120, razeni: 'datum',
+  hotove: [],                                  /* právě zařazení příjemci, ať hned nezmizí ze seznamu */
   detail: null, cekaKresleni: false
 };
 let db = null, stazeni = null, stav = 'nacitam', upozorneni = '';
 
 const barva = g => `var(--g-${g || 'nic'})`;
 const znak = k => `<span class="znak" style="--c:${barva(k.g)}">${ikona(k.i)}</span>`;
+const stitek = os => `<span class="stitek">${ikona(os === 'rodina' ? 'users' : 'user')}${esc(D.osoby[os].n)}</span>`;
+const volbyOsob = (vybrana, akce, klic = '') => `<div class="osoby" role="group" aria-label="Pro koho">${Object.values(D.osoby).map(o =>
+  `<button data-a="${akce}" data-v="${esc(o.id)}" data-k="${esc(klic)}" aria-pressed="${o.id === vybrana}">${ikona(o.id === 'rodina' ? 'users' : 'user')}${esc(o.n)}</button>`).join('')}</div>`;
 const mnoz = (n, a, b, c) => `${NF0.format(n)}\u00a0${n === 1 ? a : n > 1 && n < 5 ? b : c}`;
+/* přebytek zeleně s plusem, nedostatek červeně s minusem */
+const bilance = (n, text = kc(n)) => Math.abs(n) < 0.5 ? text : `<span class="bilance ${n < 0 ? 'minus' : 'plus'}">${n > 0 ? '+' : ''}${text}</span>`;
+const bilanceText = n => `${n < 0 ? 'Chybělo' : 'Zbylo'} ${n >= 0.5 ? '+' : ''}${kc(n)}`;
 const plateb = n => mnoz(n, 'platba', 'platby', 'plateb');
 
 let casHlasky;
@@ -34,7 +42,7 @@ function hlaska(text, zpet) {
 }
 
 /* ---------- 2. Databáze ---------- */
-const DOKUMENTY = ['kategorie', 'pravidla', 'zmeny', 'karty'];
+const DOKUMENTY = ['kategorie', 'pravidla', 'zmeny', 'karty', 'osoby'];
 const existuje = {}, ceka = {}, fronta = {};
 let nastaveniNactena = false;
 for (const d of DOKUMENTY) { ceka[d] = []; fronta[d] = Promise.resolve(); }
@@ -42,7 +50,7 @@ for (const d of DOKUMENTY) { ceka[d] = []; fronta[d] = Promise.resolve(); }
 const slij = (cil, cast) => { for (const [k, v] of Object.entries(cast)) if (v === null) delete cil[k]; else cil[k] = { ...(cil[k] || {}), ...v }; };
 
 /* pro tlačítko Zpět: vrátí přesně to, co tam bylo předtím */
-const puvodni = (dok, k) => S[dok][k] ? { c: null, n: null, ...S[dok][k] } : null;
+const puvodni = (dok, k) => S[dok][k] ? { c: null, n: null, o: null, ...S[dok][k] } : null;
 
 /* cast = { klíč: {hodnoty} }, hodnota null znamená smazat */
 function uloz(dok, cast) {
@@ -116,6 +124,8 @@ function kresli() {
     : stav === 'ok' ? prazdno() : stav === 'bezdb' ? bezDb() : [`<p class="velky">Načítám data…</p>`, ''];
   $('#pas').innerHTML = pas;
   $('#obsah').innerHTML = (upozorneni ? `<p class="pozor">${ikona('triangle-alert')}${esc(upozorneni)}</p>` : '') + obsah;
+  $('#nahrat').innerHTML = `${ikona('upload')}<span>Nahrát<i> výpis</i></span>`;
+  $('#nahrat').hidden = stav === 'nacitam' || stav === 'bezdb';
   if (P.zalozka === 'pohyby' && $('#seznam')) kresliSeznam();
   const vybrany = $('.sloupce [aria-pressed=true]');
   if (vybrany) { const s = vybrany.closest('.sloupce'); s.scrollLeft = vybrany.offsetLeft - s.clientWidth + 90; }
@@ -134,7 +144,7 @@ function prehled() {
   const uplny = rok || D.uplne.includes(o);
   const roky = [...new Set(D.uplne.map(m => m.slice(0, 4)))];
   const i = rok ? roky.indexOf(o) : D.mesice.indexOf(o), rada = rok ? roky : D.mesice;
-  const rozdil = s.utraceno - D.prumer.utraceno;
+  const rozdil = D.prumer.utraceno - s.utraceno;   /* plus = utratilo se míň než obvykle */
 
   const max = Math.max(...D.mesice.map(m => D.mes[m].utraceno), 1);
   const sloupce = D.mesice.map(m => {
@@ -157,25 +167,31 @@ function prehled() {
         <p class="castka">${kc(s.utraceno)}</p>
         <dl>
           <div><dt>Příjmy</dt><dd>${kc(s.prijmy)}</dd></div>
-          <div><dt>${s.zbylo < 0 ? 'Chybělo' : 'Zbylo'}</dt><dd>${kc(Math.abs(s.zbylo))}</dd></div>
+          <div><dt>${s.zbylo < 0 ? 'Chybělo' : 'Zbylo'}</dt><dd>${bilance(s.zbylo)}</dd></div>
           ${rok ? `<div><dt>Měsíční průměr</dt><dd>${kc(s.utraceno / mesicu)}</dd></div>`
-            : uplny ? `<div><dt>Proti průměru</dt><dd>${rozdil > 0 ? '+' : ''}${kc(rozdil)}</dd></div>` : ''}
+            : uplny ? `<div><dt>Proti průměru</dt><dd>${bilance(rozdil)}<small>${rozdil < 0 ? 'utraceno víc' : 'utraceno míň'}</small></dd></div>` : ''}
         </dl>
       </div>
       <div class="graf"><div class="sloupce" style="--prumer:${D.prumer.utraceno / max}">${sloupce}<em></em></div><small>Přerušovaná čára: měsíční průměr ${kc(D.prumer.utraceno)}</small></div>
     </div>`;
 
+  /* pro koho: všichni, nebo jen jedna osoba */
+  if (P.osoba && !D.osoby[P.osoba]) P.osoba = '';
+  const so = P.osoba ? souhrn(tx.filter(r => r.os === P.osoba)) : s, prumerK = prumerOsoby(P.osoba);
+  const vyberOsoby = `<div class="proKoho" role="group" aria-label="Pro koho">${[['', 'Všichni', s.utraceno], ...Object.values(D.osoby).map(x => [x.id, x.n, s.os[x.id] || 0])].map(([id, n, c]) =>
+    `<button data-a="osoba" data-v="${esc(id)}" aria-pressed="${P.osoba === id}"><span>${esc(n)}</span><b>${kc(c)}</b></button>`).join('')}</div>`;
+
   /* pruh podle skupin */
-  const g = Object.keys(SKUPINY).map(id => [id, Math.max(0, s.g[id] || 0)]).filter(x => x[1] > 0);
+  const g = Object.keys(SKUPINY).map(id => [id, Math.max(0, so.g[id] || 0)]).filter(x => x[1] > 0);
   const gs = soucet(g, x => x[1]) || 1;
   const pruh = `<div class="pruh">${g.map(([id, c]) => `<i style="flex:${c / gs};--c:${barva(id)}" data-tip="${esc(`${SKUPINY[id]}\n${kc(c)} · ${Math.round(c / gs * 100)} %`)}" tabindex="0" aria-label="${esc(`${SKUPINY[id]} ${kc(c)}`)}"></i>`).join('')}</div>
     <ul class="legenda">${g.map(([id, c]) => `<li><i style="--c:${barva(id)}"></i>${SKUPINY[id]} <b>${Math.round(c / gs * 100)}&nbsp;%</b></li>`).join('')}</ul>`;
 
   /* seznam kategorií */
-  const kat = Object.entries(s.kat).filter(([k]) => D.kat[k].d === 'v').sort((a, b) => b[1].c - a[1].c);
-  const maxK = Math.max(...kat.map(([k, v]) => Math.max(v.c / mesicu, D.prumer.kat[k] || 0, D.kat[k].lim || 0)), 1);
+  const kat = Object.entries(so.kat).filter(([k]) => D.kat[k].d === 'v').sort((a, b) => b[1].c - a[1].c);
+  const maxK = Math.max(...kat.map(([k, v]) => Math.max(v.c / mesicu, prumerK[k] || 0, !P.osoba && D.kat[k].lim || 0)), 1);
   const radky = kat.map(([k, v]) => {
-    const c = D.kat[k], mes = v.c / mesicu, pr = D.prumer.kat[k] || 0, lim = c.lim || 0;
+    const c = D.kat[k], mes = v.c / mesicu, pr = prumerK[k] || 0, lim = !P.osoba && c.lim || 0;
     const pozn = v.c < 0 ? 'vrátilo se víc, než se utratilo' : lim ? (mes > lim ? `<b class="pres">${ikona('triangle-alert')}o ${kc(mes - lim)} přes limit</b>` : `do limitu zbývá ${kc(lim - mes)}`)
       : rok ? `průměrně ${kc(mes)} měsíčně` : uplny ? `průměr ${kc(pr)}` : '';
     return `<li><button data-a="kategorie" data-v="${k}">${znak(c)}<span class="nazev">${esc(c.n)}</span><b class="kolik">${kc(v.c)}</b>
@@ -186,7 +202,7 @@ function prehled() {
     .map(([k, v]) => `<li><button data-a="kategorie" data-v="${k}">${znak(D.kat[k])}<span class="nazev">${esc(D.kat[k].n)}</span><b class="kolik">${kc(v.c)}</b><small>${mnoz(v.n, 'příjem', 'příjmy', 'příjmů')}</small></button></li>`).join('');
 
   const obsah = `${kZarazeniKarta()}<div class="dva">
-    <section><h2>Kam peníze šly</h2>${pruh}<ul class="kategorie">${radky}</ul>
+    <section><h2>Kam peníze šly</h2>${vyberOsoby}${kat.length ? pruh : ''}<ul class="kategorie">${radky || '<li class="tlumene">Žádné výdaje.</li>'}</ul>
       ${rok ? '' : `<p class="tlumene">Svislá čárka na pruhu je měsíční průměr. Když má kategorie limit, ukazuje čárka limit.</p>`}</section>
     <aside>${postrehy(o, s, uplny && !rok)}
       <section><h2>Příjmy</h2><ul class="kategorie">${prijmy || '<li class="tlumene">V tomto období žádné.</li>'}</ul></section></aside></div>`;
@@ -231,7 +247,8 @@ function pohyby() {
   const obsah = `<div class="filtry">
       <select id="f-kdy" aria-label="Období"><option value="">Celá historie</option>${volby([...roky.map(r => [r, 'Rok ' + r + ' (úplné měsíce)']), ...[...D.mesice].reverse().map(m => [m, nazevMesice(m)])], P.kdy)}</select>
       <select id="f-kat" aria-label="Kategorie">${katVolby(P.kat, 'Všechny kategorie')}</select>
-      <select id="f-kdo" aria-label="Kdo platil"><option value="">Všichni</option>${volby([...new Set(D.tx.map(r => r.kdo))].sort().map(k => [k, k]), P.kdo)}</select>
+      <select id="f-os" aria-label="Pro koho"><option value="">Pro kohokoli</option>${volby(Object.values(D.osoby).map(o => [o.id, 'Pro: ' + o.n]), P.os)}</select>
+      <select id="f-kdo" aria-label="Kdo platil"><option value="">Platil kdokoli</option>${volby([...new Set(D.tx.map(r => r.kdo))].sort().map(k => [k, 'Platil: ' + k]), P.kdo)}</select>
       <select id="f-raz" aria-label="Řazení">${volby([['datum', 'Podle data'], ['castka', 'Podle částky']], P.razeni)}</select>
     </div><div id="seznam"></div>`;
   return [pas, obsah];
@@ -240,12 +257,12 @@ function pohyby() {
 function vyber() {
   const h = norm(P.hledej).split(' ').filter(Boolean);
   let tx = P.kdy ? txObdobi(P.kdy) : D.tx;
-  tx = tx.filter(r => (!P.kat || r.kat === P.kat) && (!P.kdo || r.kdo === P.kdo) && (!P.klic || r.klic === P.klic) && h.every(x => r.hledat.includes(x)));
+  tx = tx.filter(r => (!P.kat || r.kat === P.kat) && (!P.os || r.os === P.os) && (!P.kdo || r.kdo === P.kdo) && (!P.klic || r.klic === P.klic) && h.every(x => r.hledat.includes(x)));
   return P.razeni === 'castka' ? [...tx].sort((a, b) => Math.abs(b.a) - Math.abs(a.a)) : tx;
 }
 
 const radekTx = (r, datum) => `<li><button data-a="detail" data-v="${r.id}">${znak(D.kat[r.kat])}<span class="nazev">${esc(r.jmeno)}</span><b class="kolik ${r.a > 0 ? 'plus' : ''}">${r.a > 0 ? '+' : ''}${kc(r.a)}</b>
-  <small>${esc([datum ? denText(r.d) : '', D.kat[r.kat].n, r.t.x && r.t.x !== r.jmeno ? r.t.x.slice(0, 60) : r.t.l || ''].filter(Boolean).join(' · '))}</small><small class="vpravo">${r.t.w ? esc(r.kdo) : ''}</small></button></li>`;
+  <small>${esc([datum ? denText(r.d) : '', D.kat[r.kat].n, r.t.x && r.t.x !== r.jmeno ? r.t.x.slice(0, 60) : r.t.l || ''].filter(Boolean).join(' · '))}</small><small class="vpravo">${r.druh === 'x' ? '' : stitek(r.os)}</small></button></li>`;
 
 function kresliSeznam() {
   const tx = vyber(), el = $('#seznam');
@@ -265,18 +282,20 @@ function kresliSeznam() {
     + (tx.length > uk.length ? `<button class="vedlejsi siroke" data-a="dalsi">Zobrazit dalších ${Math.min(200, tx.length - uk.length)}</button>` : '');
 }
 
-/* Nezařazené platby seskupené podle příjemce */
+/* Nezařazené platby seskupené podle příjemce. Právě vyřízení zůstanou vidět, aby šel doplnit i štítek. */
 function kZarazeni(tx) {
-  if (!tx.length) return `<p class="prazdno">${ikona('check')}Všechno je zařazené.</p>`;
   const sk = {};
   for (const r of tx) (sk[r.klic] ??= []).push(r);
+  for (const k of P.hotove) if (D.klice[k] && !sk[k]) sk[k] = D.klice[k];
   const s = Object.entries(sk).sort((a, b) => soucet(a[1], r => r.a) - soucet(b[1], r => r.a));
-  return `<p class="souhrn"><span>Vyber kategorii. Uloží se hned a použije se na všechny platby stejnému příjemci, i v budoucích výpisech.</span></p>
+  if (!s.length) return `<p class="prazdno">${ikona('check')}Všechno je zařazené.</p>`;
+  return `<p class="souhrn"><span>Vyber kategorii a pro koho výdaj je. Uloží se to hned a platí pro všechny platby stejnému příjemci, i v dalších výpisech.</span></p>
     <ul class="inbox">${s.map(([k, r]) => {
       const zpravy = [...new Set(r.map(x => x.t.x || x.t.l).filter(Boolean))].slice(0, 2).join(', ');
-      return `<li><button data-a="klic" data-v="${esc(k)}"><span class="nazev">${esc(r[0].jmeno)}</span><b class="kolik">${kc(soucet(r, x => x.a))}</b>
+      const kat = r[0].kat === 'nezarazeno' ? '' : r[0].kat;
+      return `<li class="${kat ? 'hotovo' : ''}"><button data-a="klic" data-v="${esc(k)}"><span class="nazev">${kat ? ikona('check') : ''}${esc(r[0].jmeno)}</span><b class="kolik">${kc(soucet(r, x => x.a))}</b>
         <small>${plateb(r.length)}, naposledy ${denText(r[0].d)}${zpravy ? ' · ' + esc(zpravy) : ''}</small></button>
-        <select data-zarad="${esc(k)}" id="z-${esc(k)}" aria-label="Kategorie pro ${esc(r[0].jmeno)}">${katVolby('', 'Vybrat kategorii…')}</select></li>`;
+        <div class="prirad"><select data-zarad="${esc(k)}" id="z-${esc(k)}" aria-label="Kategorie pro ${esc(r[0].jmeno)}">${katVolby(kat, kat ? '' : 'Vybrat kategorii…')}</select>${volbyOsob(r[0].os, 'tag-prijemce', k)}</div></li>`;
     }).join('')}</ul>`;
 }
 
@@ -287,7 +306,7 @@ function vyhodnoceni() {
   if (!roky.includes(P.rok)) P.rok = roky.at(-1);
   const mes = D.uplne.filter(m => m.startsWith(P.rok)), n = mes.length, tx = txObdobi(P.rok), s = souhrn(tx);
   const minus = mes.filter(m => D.mes[m].zbylo < 0).length;
-  const pas = `<div class="nadpisradek"><h2 class="velky">${s.zbylo >= 0 ? `V roce ${P.rok} zbývalo měsíčně ${kc(s.zbylo / n)}` : `V roce ${P.rok} chybělo měsíčně ${kc(-s.zbylo / n)}`}</h2>
+  const pas = `<div class="nadpisradek"><h2 class="velky">${s.zbylo >= 0 ? `V roce ${P.rok} zbývalo měsíčně ${bilance(s.zbylo / n)}` : `V roce ${P.rok} chybělo měsíčně ${bilance(s.zbylo / n)}`}</h2>
     ${roky.length > 1 ? `<select id="v-rok" aria-label="Rok">${volby(roky.map(r => [r, r]), P.rok)}</select>` : ''}</div>
     <dl><div><dt>Výdaje měsíčně</dt><dd>${kc(s.utraceno / n)}</dd></div><div><dt>Příjmy měsíčně</dt><dd>${kc(s.prijmy / n)}</dd></div><div><dt>Měsíce s mínusem</dt><dd>${minus} z ${n}</dd></div></dl>
     <p class="podtitul">Počítá se ${mnoz(n, 'úplný měsíc', 'úplné měsíce', 'úplných měsíců')}. Převody mezi vlastními účty a spoření se do výdajů nepočítají.</p>`;
@@ -297,7 +316,7 @@ function vyhodnoceni() {
   const krok = [10, 20, 25, 50, 100, 200, 250, 500, 1000].map(x => x * 1000).find(x => max / x <= 5) || 1e6, vrch = Math.ceil(max / krok) * krok;
   const cary = Array.from({ length: vrch / krok + 1 }, (_, i) => `<span style="bottom:${i * krok / vrch * 100}%">${i ? tis(i * krok) : '0'}</span>`).join('');
   const graf = `<div class="osa"><div class="cary">${cary}</div><div class="dvojice">${mes.map(m => { const v = D.mes[m];
-    return `<button data-a="mesic-detail" data-v="${m}" data-tip="${esc(`${nazevMesice(m)}\nPříjmy ${kc(v.prijmy)}\nVýdaje ${kc(v.utraceno)}\n${v.zbylo < 0 ? 'Chybělo' : 'Zbylo'} ${kc(Math.abs(v.zbylo))}`)}" aria-label="${esc(`${nazevMesice(m)}: příjmy ${kc(v.prijmy)}, výdaje ${kc(v.utraceno)}`)}">
+    return `<button data-a="mesic-detail" data-v="${m}" data-tip="${esc(`${nazevMesice(m)}\nPříjmy ${kc(v.prijmy)}\nVýdaje ${kc(v.utraceno)}\n${bilanceText(v.zbylo)}`)}" aria-label="${esc(`${nazevMesice(m)}: příjmy ${kc(v.prijmy)}, výdaje ${kc(v.utraceno)}`)}">
       <i class="prijem" style="height:${v.prijmy / vrch * 100}%"></i><i class="vydaj" style="height:${v.utraceno / vrch * 100}%"></i><span>${MESK[+m.slice(5) - 1]}</span></button>`; }).join('')}</div></div>
     <ul class="legenda"><li><i style="--c:var(--prijem)"></i>Příjmy</li><li><i style="--c:var(--vydaj)"></i>Výdaje</li></ul>`;
 
@@ -308,8 +327,9 @@ function vyhodnoceni() {
     const h = mes.map(m => D.mes[m].kat[k]?.c || 0), mx = Math.max(...h, 1);
     return `<tr><th class="name">${esc(D.kat[k].n)}</th>${h.map((c, i) => `<td class="tepl"><button data-a="bunka" data-v="${k}" data-m="${mes[i]}" style="--s:${Math.round(Math.max(0, c) / mx * 62)}%" ${c ? '' : 'disabled'}>${c ? NF0.format(Math.round(c)).replace('-', '−') : '·'}</button></td>`).join('')}<td><b>${NF0.format(Math.round(s.kat[k].c / n))}</b></td><td>${NF0.format(Math.round(s.kat[k].c))}</td></tr>`;
   }).join('');
-  const radekSouctu = (nazev, f) => `<tr><th class="name">${nazev}</th>${mes.map(m => `<td>${NF0.format(Math.round(f(D.mes[m]))).replace('-', '−')}</td>`).join('')}<td><b>${NF0.format(Math.round(f(s) / n)).replace('-', '−')}</b></td><td>${NF0.format(Math.round(f(s))).replace('-', '−')}</td></tr>`;
-  const tabulka = `<div class="scroll" tabindex="0"><table><thead>${hlava}</thead><tbody>${telo}</tbody><tfoot>${radekSouctu('Výdaje', x => x.utraceno)}${radekSouctu('Příjmy', x => x.prijmy)}${radekSouctu('Rozdíl', x => x.zbylo)}</tfoot></table></div>`;
+  const cislo = (n, barevne) => { const t = NF0.format(Math.round(n)).replace('-', '−'); return barevne ? bilance(n, t) : t; };
+  const radekSouctu = (nazev, f, barevne) => `<tr><th class="name">${nazev}</th>${mes.map(m => `<td>${cislo(f(D.mes[m]), barevne)}</td>`).join('')}<td><b>${cislo(f(s) / n, barevne)}</b></td><td>${cislo(f(s), barevne)}</td></tr>`;
+  const tabulka = `<div class="scroll" tabindex="0"><table><thead>${hlava}</thead><tbody>${telo}</tbody><tfoot>${radekSouctu('Výdaje', x => x.utraceno)}${radekSouctu('Příjmy', x => x.prijmy)}${radekSouctu('Rozdíl', x => x.zbylo, true)}</tfoot></table></div>`;
 
   /* žebříčky */
   const zebricek = (skup, f, akce, kolik) => {
@@ -325,6 +345,7 @@ function vyhodnoceni() {
   const obsah = `
     <section><h2>Příjmy a výdaje po měsících</h2>${graf}</section>
     <section><h2>Kategorie po měsících</h2>${tabulka}<p class="tlumene">V korunách. Čím sytější políčko, tím blíž nejdražšímu měsíci dané kategorie. Klepnutím na částku otevřeš platby.</p></section>
+    <section><h2>Pro koho se utrácelo</h2>${tabulkaOsob(s, tx, kat)}<p class="tlumene">Štítek u platby změníš v jejím detailu. Bez ruční změny platí: společné kategorie patří Rodině, osobní tomu, čí kartou se platilo.</p></section>
     <div class="dva"><section><h2>Komu platíte nejvíc</h2>${zebricek('klic', r => r.klic, 'klic-rok', 12)}</section>
     <div><section><h2>Kdo platil</h2>${zebricek('kdo', r => r.kdo, 'kdo-rok', 8)}
       <p class="tlumene">Rozdělené podle karty, kterou se platilo. Převody a trvalé příkazy z účtu nejsou nikomu přiřazené.</p></section>
@@ -335,26 +356,70 @@ function vyhodnoceni() {
   return [pas, obsah];
 }
 
+/* Tabulka kategorie × osoba za celý rok */
+function tabulkaOsob(s, tx, kat) {
+  const os = Object.values(D.osoby), po = Object.fromEntries(os.map(o => [o.id, souhrn(tx.filter(r => r.os === o.id))]));
+  const c = n => NF0.format(Math.round(n)).replace('-', '−');
+  return `<div class="scroll" tabindex="0"><table class="tabOsoby"><thead><tr><th class="name">Kategorie</th>${os.map(o => `<th>${esc(o.n)}</th>`).join('')}<th>Celkem</th></tr></thead>
+    <tbody>${kat.map(k => { const mx = Math.max(...os.map(o => po[o.id].kat[k]?.c || 0), 1);
+      return `<tr><th class="name">${esc(D.kat[k].n)}</th>${os.map(o => { const v = po[o.id].kat[k]?.c || 0;
+        return `<td class="tepl"><button data-a="bunka" data-v="${k}" data-o="${esc(o.id)}" style="--s:${Math.round(Math.max(0, v) / Math.max(mx, s.kat[k].c) * 62)}%" ${v ? '' : 'disabled'}>${v ? c(v) : '·'}</button></td>`; }).join('')}<td>${c(s.kat[k].c)}</td></tr>`; }).join('')}</tbody>
+    <tfoot><tr><th class="name">Výdaje</th>${os.map(o => `<td><b>${c(po[o.id].utraceno)}</b></td>`).join('')}<td><b>${c(s.utraceno)}</b></td></tr>
+      <tr><th class="name">Podíl</th>${os.map(o => `<td>${Math.round(po[o.id].utraceno / s.utraceno * 100)} %</td>`).join('')}<td>100 %</td></tr></tfoot></table></div>`;
+}
+
 /* ---------- 6. Nastavení ---------- */
-let vysledkyNahrani = [];
-const nahravani = () => `<label class="nahrat">${ikona('upload')}<b>Nahrát výpisy v PDF</b><span>Česká spořitelna, běžný účet i kreditní karta. Můžeš vybrat víc souborů najednou.</span><input id="soubory" type="file" accept="application/pdf,.pdf" multiple></label>
-  <ul id="vysledky" class="vysledky">${vysledkyNahrani.map(v => `<li class="${v.druh}">${ikona({ ok: 'check', stejny: 'file-text', chyba: 'triangle-alert' }[v.druh] || 'file-text')}<span>${esc(v.text)}</span></li>`).join('')}</ul>`;
+let vysledkyNahrani = [], noveKarty = [], souhrnNahrani = '';
+const volbyKarty = w => `<option value="">Bez jména</option>${volby(Object.values(D.osoby).map(o => [o.id, o.n]), osobaKarty(w))}`;
+
+/* Řádek pro každý zdroj: girokonto a kreditní karta každé osoby */
+function radkyZdroju() {
+  const vyber = (popis, stavText, chybi) => `<li><span><b>${esc(popis)}</b><small class="${chybi ? 'chybi' : ''}">${esc(stavText)}</small></span>
+    <label class="vedlejsi soubor">${ikona('upload')}Nahrát PDF<input class="soubory" type="file" accept="application/pdf,.pdf" multiple aria-label="Nahrát výpis: ${esc(popis)}"></label></li>`;
+  const z = zdroje(Date.now()), out = [];
+  for (const x of z) {
+    const text = `máš do ${denText(x.do)}, ${x.chybi ? `chybí výpis do ${denText(x.dalsi)}` : `další bude po ${denText(x.dalsi)}`}`;
+    if (x.typ === 'karta') for (const o of x.osoby.length ? x.osoby : ['']) out.push(vyber(`Kreditní karta ${o}`.trim(), text, x.chybi));
+    else out.push(vyber('Girokonto', text, x.chybi));
+  }
+  if (!z.length) out.push(vyber('Girokonto', 'zatím nic'), vyber('Kreditní karta', 'zatím nic'));
+  const spolecna = z.find(x => x.osoby.length > 1);
+  return `<ul class="radky zdroje">${out.join('')}</ul>${spolecna ? `<p class="tlumene">Karty ${esc(spolecna.osoby.join(' a '))} patří k jednomu účtu a banka je dává do stejného výpisu. Stačí nahrát jeden, druhý aplikace pozná a nezapočítá podruhé.</p>` : ''}`;
+}
+
+const nahravani = () => `<div class="nahravani">${radkyZdroju()}
+  ${souhrnNahrani ? `<div class="vysledek" role="status">${souhrnNahrani}</div>` : ''}
+  ${noveKarty.length ? `<div class="vysledek"><b>Nová karta na výpisu. Čí je?</b><ul class="radky">${noveKarty.map(w => `<li><label for="nk-${w}">•••• ${w}</label><select id="nk-${w}" data-karta="${w}">${volbyKarty(w)}</select></li>`).join('')}</ul></div>` : ''}
+  <ul class="vysledky">${vysledkyNahrani.map(v => `<li class="${v.druh}">${ikona({ ok: 'check', stejny: 'file-text', chyba: 'triangle-alert' }[v.druh])}<span>${esc(v.text)}</span></li>`).join('')}</ul></div>`;
+const prekresliNahravani = () => { for (const el of document.querySelectorAll('.nahravani')) el.outerHTML = nahravani(); };
+
+function otevriNahravani() {
+  P.detail = { druh: 'nahrat' };
+  vysledkyNahrani = []; noveKarty = []; souhrnNahrani = '';
+  okno.innerHTML = `<div class="hlavicka"><div><p>Nahrát výpis</p></div><button class="ikonove" data-a="zavri" aria-label="Zavřít">${ikona('x')}</button></div>
+    <div class="telo"><p>Vyber PDF výpis z George, klidně víc najednou. Účet i kartu aplikace pozná sama a tvoje dřívější zařazení použije i na nové platby.</p>${nahravani()}</div>`;
+  if (!okno.open) okno.showModal();
+}
 
 function nastaveni() {
-  const pas = `<h2 class="velky">Nastavení</h2><p class="podtitul">Výpisy, kategorie s limity, karty a pravidla pro zařazování.</p>`;
+  const pas = `<h2 class="velky">Nastavení</h2><p class="podtitul">Výpisy, štítky, karty, kategorie s limity a zapamatovaná pravidla.</p>`;
   const vyp = [...(D.vypisy || [])].reverse();
+  const osoby = Object.values(D.osoby);
   const karty = [...new Set((D.tx || []).map(r => r.t.w).filter(Boolean))].map(w => { const r = D.tx.filter(x => x.t.w === w); return { w, n: r.length, od: r.at(-1).d, do: r[0].d, typ: r[0].typ }; });
-  const prav = Object.entries(S.pravidla).filter(([, p]) => p && p.c && D.kat[p.c]).map(([k, p]) => [k, p, D.klice[k]?.[0]]).sort((a, b) => (a[2]?.jmeno || a[0]).localeCompare(b[2]?.jmeno || b[0], 'cs'));
+  const prav = Object.entries(S.pravidla).filter(([, p]) => p && ((p.c && D.kat[p.c]) || p.o || p.n)).map(([k, p]) => [k, p, D.klice[k.split('__z_')[0]]?.[0]]).sort((a, b) => (a[2]?.jmeno || a[0]).localeCompare(b[2]?.jmeno || b[0], 'cs'));
   const obsah = `<div class="dva"><div>
     <section><h2>Výpisy</h2>${nahravani()}
       ${vyp.length ? `<details><summary>${mnoz(vyp.length, 'nahraný výpis', 'nahrané výpisy', 'nahraných výpisů')}</summary><ul class="radky">${vyp.map(v => `<li><span><b>${v.typ === 'karta' ? 'Kreditní karta' : 'Běžný účet'}</b><small>${denText(v.od)} až ${denText(v.do)} · ${mnoz(v.tx.length, 'pohyb', 'pohyby', 'pohybů')} · ${v.sedi ? 'zůstatek sedí' : 'zůstatek nesedí'}</small></span><button class="ikonove" data-a="smaz-vypis" data-v="${esc(v.id)}" aria-label="Smazat výpis">${ikona('trash-2')}</button></li>`).join('')}</ul></details>` : ''}
       <button class="vedlejsi" data-a="csv">${ikona('download')}Stáhnout vše do CSV (Excel)</button></section>
-    <section><h2>Karty</h2><p class="tlumene">Podle jména u karty se počítá, kdo kolik zaplatil.</p>
-      <ul class="radky">${karty.map(k => `<li><label for="karta-${k.w}"><b>•••• ${k.w}</b><small>${k.typ === 'karta' ? 'kreditní' : 'debetní'} · ${plateb(k.n)} · ${denText(k.od)} až ${denText(k.do)}</small></label><input id="karta-${k.w}" data-karta="${k.w}" value="${esc(S.karty[k.w]?.n || '')}" placeholder="Jméno" maxlength="30"></li>`).join('')}</ul></section>
+    <section><h2>Štítky pro koho</h2><p class="tlumene">Komu nebo čemu výdaj patří. Každá platba má jeden štítek.</p>
+      <ul class="radky">${osoby.map(o => `<li>${ikona(o.id === 'rodina' ? 'users' : 'user')}<label for="os-${esc(o.id)}"><b>${esc(o.n)}</b><small>průměr ${kc(soucet(Object.values(prumerOsoby(o.id)), x => x))} měsíčně</small></label>${o.id in OSOBY ? '' : `<input id="os-${esc(o.id)}" data-osoba="${esc(o.id)}" value="${esc(o.n)}" maxlength="20"><button class="ikonove" data-a="smaz-osobu" data-v="${esc(o.id)}" aria-label="Smazat štítek ${esc(o.n)}">${ikona('trash-2')}</button>`}</li>`).join('')}
+      <li><label for="nova-osoba"><b>Další štítek</b></label><input id="nova-osoba" maxlength="20" placeholder="Třeba Děti"><button class="ikonove" data-a="pridej-osobu" aria-label="Přidat štítek">${ikona('plus')}</button></li></ul></section>
+    <section><h2>Karty</h2><p class="tlumene">Čí je která karta. Osobní výdaje pak dostanou správný štítek samy.</p>
+      <ul class="radky">${karty.map(k => `<li><label for="karta-${k.w}"><b>•••• ${k.w}</b><small>${k.typ === 'karta' ? 'kreditní' : 'debetní'} · ${plateb(k.n)} · ${denText(k.od)} až ${denText(k.do)}</small></label><select id="karta-${k.w}" data-karta="${k.w}">${volbyKarty(k.w)}</select></li>`).join('')}</ul></section>
     <section><h2>Tvoje pravidla</h2><p class="tlumene">${prav.length ? `${mnoz(prav.length, 'pravidlo má', 'pravidla mají', 'pravidel má')} přednost před automatickým zařazením.` : 'Vzniknou, když platbu zařadíš do kategorie pro celého příjemce.'}</p>
-      ${prav.length ? `<details><summary>Zobrazit pravidla</summary><ul class="radky">${prav.map(([k, p, r]) => `<li><span><b>${esc(p.n || r?.jmeno || k.slice(2))}</b><small>${esc(D.kat[p.c].n)} · ${plateb(D.klice[k]?.length || 0)}</small></span><button class="ikonove" data-a="smaz-pravidlo" data-v="${esc(k)}" aria-label="Smazat pravidlo">${ikona('trash-2')}</button></li>`).join('')}</ul></details>` : ''}</section>
+      ${prav.length ? `<details><summary>Zobrazit pravidla</summary><ul class="radky">${prav.map(([k, p, r]) => `<li><span><b>${esc(p.n || r?.jmeno || k.split('__z_')[0].slice(2))}</b><small>${esc([D.kat[p.c]?.n, D.osoby[p.o] && 'pro: ' + D.osoby[p.o].n, k.includes('__z_') ? `jen zpráva „${velke(k.split('__z_')[1].toLowerCase())}…“` : plateb(D.klice[k]?.length || 0)].filter(Boolean).join(' · '))}</small></span><button class="ikonove" data-a="smaz-pravidlo" data-v="${esc(k)}" aria-label="Smazat pravidlo">${ikona('trash-2')}</button></li>`).join('')}</ul></details>` : ''}</section>
     </div><div><section><h2>Kategorie a měsíční limity</h2><p class="tlumene">Limit je nepovinný. Přehled pak ukáže, kolik do něj zbývá.</p>
-      ${Object.entries(SKUPINY).map(([g, n]) => `<h3>${n}</h3><ul class="radky">${Object.values(D.kat).filter(k => k.d === 'v' && k.g === g && k.id !== 'nezarazeno').map(k => `<li>${znak(k)}<label for="lim-${k.id}"><b>${esc(k.n)}</b><small>průměr ${kc(D.prumer.kat?.[k.id] || 0)}</small></label>
+      ${Object.entries(SKUPINY).map(([g, n]) => `<h3>${n}</h3><ul class="radky">${Object.values(D.kat).filter(k => k.d === 'v' && k.g === g && k.id !== 'nezarazeno').map(k => `<li>${znak(k)}<label for="lim-${k.id}"><b>${esc(k.n)}</b><small>průměr ${kc(D.prumer.kat?.[k.id] || 0)} · ${k.os === 'karta' ? 'podle karty' : esc((D.osoby[k.os] || D.osoby.rodina).n)}</small></label>
         <input id="lim-${k.id}" data-lim="${k.id}" inputmode="numeric" value="${k.lim || ''}" placeholder="limit Kč" size="8">
         <button class="ikonove" data-a="uprav-kat" data-v="${k.id}" aria-label="Upravit ${esc(k.n)}">${ikona('pencil')}</button></li>`).join('')}</ul>`).join('')}
       <button class="vedlejsi" data-a="uprav-kat" data-v="">${ikona('plus')}Přidat kategorii</button></section></div></div>`;
@@ -368,31 +433,41 @@ const skript = src => new Promise((ok, ne) => { const s = document.createElement
 const nactiPdfjs = () => pdfjs ??= (async () => { await skript(PDFJS + 'pdf.min.js'); await skript(PDFJS + 'pdf.worker.min.js'); return window.pdfjsLib || window['pdfjs-dist/build/pdf']; })().catch(e => { pdfjs = null; throw e; });
 
 async function nahraj(soubory) {
-  if (!db) { hlaska('Databáze není dostupná, výpisy teď nejde uložit.'); return; }
-  vysledkyNahrani = [];
-  const pis = (druh, text) => { vysledkyNahrani.push({ druh, text }); if (document.activeElement) document.activeElement.blur(); kresli(); };
-  hlaska(`Čtu ${mnoz(soubory.length, 'soubor', 'soubory', 'souborů')}…`);
+  if (!db || !nastaveniNactena) { hlaska('Databáze není dostupná, výpisy teď nejde uložit.'); return; }
+  if (!okno.open && P.zalozka !== 'nastaveni') otevriNahravani();   /* ať výsledek nezmizí, když se stránka překreslí */
+  vysledkyNahrani = []; noveKarty = []; souhrnNahrani = `Čtu ${mnoz(soubory.length, 'soubor', 'soubory', 'souborů')}…`;
+  prekresliNahravani();
+  const pis = (druh, text) => { vysledkyNahrani.push({ druh, text }); prekresliNahravani(); };
+  const nove = [], znameKarty = new Set(D.tx.map(r => r.t.w));
   for (const f of soubory) {
     try {
       const v = await Vypis.precti(await nactiPdfjs(), new Uint8Array(await f.arrayBuffer()));
-      const popis = `${v.typ === 'karta' ? 'Kreditní karta' : 'Běžný účet'} ${denText(v.od)} až ${denText(v.do)}`;
-      if (S.vypisy[v.id]) { pis('stejny', `${popis}: tenhle výpis už máš nahraný (${f.name}).`); continue; }
-      const { id, ...data } = v;
-      await db.doc('vypisy/' + id).set({ id, ...data });
-      S.vypisy[id] = v; obnov();
+      const popis = `${v.typ === 'karta' ? 'Kreditní karta' : 'Girokonto'} ${denText(v.od)} až ${denText(v.do)}`, p = porovnejVypis(v);
+      if (p.stav === 'mas') { pis('stejny', `${popis}: tyhle platby už máš nahrané, nic se nepočítá dvakrát (${f.name}).`); continue; }
+      if (p.stav === 'prekryv') { pis('chyba', `${popis}: překrývá se s výpisem ${denText(p.stare[0].od)} až ${denText(p.stare[0].do)}. Některé platby by se počítaly dvakrát, proto se neuložil.`); continue; }
+      await db.doc('vypisy/' + v.id).set(v);
+      if (p.stav === 'nahradi') {
+        const cast = prenesZmeny(p.stare, v);
+        if (Object.keys(cast).length) uloz('zmeny', cast);
+        for (const x of p.stare) if (x.id !== v.id) { await db.doc('vypisy/' + x.id).delete(); delete S.vypisy[x.id]; }
+      }
+      S.vypisy[v.id] = v; nove.push(v.id); obnov();
       pis(v.sedi ? 'ok' : 'chyba', `${popis}: ${mnoz(v.tx.length, 'pohyb', 'pohyby', 'pohybů')}, ${v.sedi ? 'zůstatek sedí.' : 'ale součet nesedí na konečný zůstatek. Zkontroluj ho prosím ručně.'}`);
     } catch (e) {
-      pis('chyba', `${f.name}: ${e && e.code ? 'nejde uložit, chybí oprávnění nebo připojení.' : { PasswordException: 'PDF je zamčené heslem, ulož ho bez hesla.', InvalidPDFException: 'soubor není platné PDF.' }[e?.name] || (e && e.message) || 'nepovedlo se přečíst.'}`);
+      pis('chyba', `${f.name}: ${{ PasswordException: 'PDF je zamčené heslem, ulož ho bez hesla.', InvalidPDFException: 'soubor není platné PDF.' }[e?.name] || (e && e.code ? 'nejde uložit, chybí oprávnění nebo připojení.' : (e && e.message) || 'nepovedlo se přečíst.')}`);
     }
   }
-  hlaska('Hotovo.');
+  const tx = D.tx.filter(r => nove.includes(r.vypis)), ceka = tx.filter(r => r.kat === 'nezarazeno').length, podlePravidel = tx.filter(r => r.duvod === 'pravidlo' || r.duvod === 'rucne').length;
+  noveKarty = [...new Set(tx.map(r => r.t.w).filter(w => w && !znameKarty.has(w) && !osobaKarty(w)))];
+  souhrnNahrani = tx.length ? `<b>${mnoz(tx.length, 'nová platba', 'nové platby', 'nových plateb')}</b><p>${podlePravidel} zařazeno podle tvých pravidel, ${tx.length - ceka - podlePravidel} poznáno automaticky, ${ceka} čeká na zařazení.</p>${ceka ? '<button class="hlavni" data-a="zaradit">Zařadit</button>' : ''}` : '<b>Žádné nové platby</b>';
+  kresli(); prekresliNahravani();
 }
 
 async function stahniCsv() {
   const b = s => `"${String(s ?? '').replace(/"/g, '""').replace(/^([=+@-])/, "'$1")}"`;
   const cisl = n => String(n).replace('.', ',');
-  const radky = [['Datum', 'Zaúčtováno', 'Částka', 'Kategorie', 'Skupina', 'Druh', 'Název', 'Místo', 'Zpráva', 'Kdo', 'Účet'].join(';'),
-    ...D.tx.map(r => [r.d, r.t.p, cisl(r.a), b(D.kat[r.kat].n), b(SKUPINY[r.g] || ''), { v: 'výdaj', p: 'příjem', x: 'přesun' }[r.druh], b(r.jmeno), b(r.t.l), b(r.t.x), b(r.kdo), r.typ === 'karta' ? 'kreditní karta' : 'běžný účet'].join(';'))];
+  const radky = [['Datum', 'Zaúčtováno', 'Částka', 'Kategorie', 'Skupina', 'Druh', 'Název', 'Místo', 'Zpráva', 'Pro koho', 'Kdo platil', 'Účet'].join(';'),
+    ...D.tx.map(r => [r.d, r.t.p, cisl(r.a), b(D.kat[r.kat].n), b(SKUPINY[r.g] || ''), { v: 'výdaj', p: 'příjem', x: 'přesun' }[r.druh], b(r.jmeno), b(r.t.l), b(r.t.x), b(r.druh === 'x' ? '' : D.osoby[r.os].n), b(r.kdo), r.typ === 'karta' ? 'kreditní karta' : 'běžný účet'].join(';'))];
   if (!stazeni) { hlaska('Stahování v tomhle zobrazení nefunguje. Otevři stránku v prohlížeči na claude.ai.'); return; }
   try { await stazeni.save({ filename: 'rozpocet.csv', data: '\ufeff' + radky.join('\r\n') }); }
   catch (e) { if (e.code !== 'declined') hlaska('Soubor se nepodařilo uložit.'); }
@@ -403,34 +478,55 @@ const okno = $('#okno');
 function otevriDetail(id, rozepsano) {
   const r = D.podleId[id];
   if (!r) return;
-  P.detail = { druh: 'tx', id, kat: r.kat, vse: r.duvod !== 'rucne', ...rozepsano };
-  const stejnych = D.klice[r.klic].length, t = r.t;
+  const t = r.t, slovo = slovoZpravy(t), kz = klicZpravy(r.klic, slovo), vsechny = D.klice[r.klic];
+  const seZpravou = slovo ? vsechny.filter(x => slovoZpravy(x.t) === slovo).length : 0;
+  const rozsah = S.zmeny[id] ? 'jedna' : slovo && S.pravidla[kz] ? 'zprava' : 'vse';
+  P.detail = { druh: 'tx', id, kat: r.kat, os: r.os, rozsah, puvRozsah: rozsah, ...rozepsano };
+  const p = P.detail;
   const udaje = [['Datum platby', denText(r.d)], t.p !== t.d && ['Zaúčtováno', denText(t.p)], t.l && ['Místo', t.l], t.m && nadpis(t.m) !== r.jmeno && ['Na výpisu', t.m], t.n && ['Protistrana', t.n], t.q && ['Účet', t.q], t.x && ['Zpráva', t.x], t.f && ['V cizí měně', t.f],
-    ['Zaplaceno z', r.typ === 'karta' ? 'Kreditní karta' : 'Běžný účet'], t.w && ['Karta', `•••• ${t.w} (${r.kdo})`]].filter(Boolean);
-  const duvod = { rucne: 'nastaveno ručně u téhle platby', pravidlo: 'podle tvého pravidla', slovnik: 'poznáno podle názvu obchodníka', zprava: 'poznáno podle zprávy', druh: 'podle druhu pohybu' }[r.duvod] || 'zatím nezařazeno';
-  const skupina = (nadp, ks) => ks.length ? `<h3>${nadp}</h3><div class="volby">${ks.map(k => `<button data-a="vyber-kat" data-v="${k.id}" aria-pressed="${k.id === P.detail.kat}">${znak(k)}<span>${esc(k.n)}</span></button>`).join('')}</div>` : '';
+    ['Zaplaceno z', r.typ === 'karta' ? 'Kreditní karta' : 'Girokonto'], t.w && ['Karta', `•••• ${t.w} (${r.kdo})`]].filter(Boolean);
+  const duvod = { rucne: 'nastaveno ručně', pravidlo: 'podle tvého pravidla', slovnik: 'podle názvu obchodníka', zprava: 'podle zprávy', druh: 'podle druhu pohybu' }[r.duvod] || 'čeká na zařazení';
+  const duvodO = { rucne: 'nastaveno ručně', pravidlo: 'podle tvého pravidla', kategorie: 'společná kategorie', karta: 'podle karty', vratka: 'podle nákupu ve stejném obchodě', bezjmena: 'karta zatím nemá jméno', ucet: 'placeno z účtu' }[r.duvodO];
+  const skupina = (nadp, ks) => ks.length ? `<h4>${nadp}</h4><div class="volby">${ks.map(k => `<button data-a="vyber-kat" data-v="${k.id}" aria-pressed="${k.id === p.kat}">${znak(k)}<span>${esc(k.n)}</span></button>`).join('')}</div>` : '';
   const vse = Object.values(D.kat);
-  okno.innerHTML = `<div class="hlavicka"><div><p>${esc(r.jmeno)}</p><strong>${r.a > 0 ? '+' : ''}${kc(r.a, 2)}</strong></div><button class="ikonove" data-a="zavri" aria-label="Zavřít">${ikona('x')}</button></div>
-    <div class="telo"><dl class="udaje">${udaje.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}<div><dt>Kategorie</dt><dd>${esc(D.kat[r.kat].n)} (${duvod})</dd></div></dl>
-      <label class="pole">Název<input id="d-nazev" value="${esc(P.detail.nazev ?? r.jmeno)}" maxlength="60"></label>
+  okno.innerHTML = `<div class="hlavicka"><div><p>${esc(r.jmeno)}</p><strong>${r.a > 0 ? '+' : ''}${kc(r.a, 2)}</strong><small>${esc([denText(r.d), t.x || t.l].filter(Boolean).join(' · '))}</small></div><button class="ikonove" data-a="zavri" aria-label="Zavřít">${ikona('x')}</button></div>
+    <div class="telo"><h3>Pro koho <small>${duvodO}</small></h3>${volbyOsob(p.os, 'vyber-os')}
+      <h3>Kategorie <small>${esc(D.kat[r.kat].n)}, ${duvod}</small></h3>
       ${Object.entries(SKUPINY).map(([g, n]) => skupina(n, vse.filter(k => k.d === 'v' && k.g === g))).join('')}
-      ${skupina('Příjmy', vse.filter(k => k.d === 'p'))}${skupina('Mimo rozpočet (nepočítá se)', vse.filter(k => k.d === 'x'))}</div>
-    <div class="pata"><label class="zaskrt"><input type="checkbox" id="d-vse" ${P.detail.vse ? 'checked' : ''}><span>Použít pro všechny platby stejnému příjemci (${stejnych}) i v budoucnu</span></label>
+      ${skupina('Příjmy', vse.filter(k => k.d === 'p'))}${skupina('Mimo rozpočet (nepočítá se)', vse.filter(k => k.d === 'x'))}
+      <h3>Podrobnosti</h3><label class="pole">Název<input id="d-nazev" value="${esc(p.nazev ?? r.jmeno)}" maxlength="60"></label>
+      <dl class="udaje">${udaje.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl></div>
+    <div class="pata"><label class="rozsah" for="d-rozsah">Zapamatovat pro<select id="d-rozsah">${volby([
+      ['vse', `všechny platby příjemci (${vsechny.length}) i příští`],
+      ...(slovo && (seZpravou < vsechny.length || rozsah === 'zprava') ? [['zprava', `jen zprávu „${velke(slovo.toLowerCase())}…“ (${seZpravou}) i příští`]] : []),
+      ['jedna', 'jen tuhle platbu']], p.rozsah)}</select></label>
       <button class="hlavni" data-a="uloz-detail">Uložit</button></div>`;
   if (!okno.open) okno.showModal();
   okno.querySelector('.telo').scrollTop = 0;
 }
 
 function ulozDetail() {
-  const { id, kat, vse } = P.detail, r = D.podleId[id];
-  const n = $('#d-nazev').value.trim(), nazev = n && n !== r.jmeno ? { n } : {};
-  const klic = r.klic, puvPr = puvodni('pravidla', klic), puvZm = puvodni('zmeny', id);
+  const { id, kat, os, rozsah, puvRozsah } = P.detail, r = D.podleId[id], klic = r.klic, kz = klicZpravy(klic, slovoZpravy(r.t));
+  const n = $('#d-nazev').value.trim();
   okno.close();
-  if (kat === r.kat && !nazev.n && vse === (r.duvod !== 'rucne')) return;
-  const ok = vse ? uloz('pravidla', { [klic]: { c: kat, ...nazev } }) && (!puvZm || uloz('zmeny', { [id]: null })) : uloz('zmeny', { [id]: { c: kat, ...nazev } });
-  if (ok) hlaska(`${n || r.jmeno}: ${D.kat[kat].n}`, () => {
-    if (vse) { uloz('pravidla', { [klic]: puvPr }); if (puvZm) uloz('zmeny', { [id]: puvZm }); } else uloz('zmeny', { [id]: puvZm });
+  /* ukládá se jen to, co se opravdu změnilo, zbytek dál funguje automaticky */
+  const jinam = rozsah !== puvRozsah, pole = {};
+  if (kat !== r.kat || (jinam && r.kat !== 'nezarazeno')) pole.c = kat;
+  if (os !== r.os || (jinam && ['rucne', 'pravidlo'].includes(r.duvodO))) pole.o = os;
+  if (n && n !== r.jmeno) pole.n = n;
+  if (!Object.keys(pole).length) return;
+  /* [dokument, klíč] od nejobecnějšího po nejpřesnější; přesnější nastavení téhož pole se zruší, jinak by nové přebilo */
+  const urovne = [['pravidla', klic, 'vse'], ['pravidla', kz, 'zprava'], ['zmeny', id, 'jedna']], cil = urovne.findIndex(u => u[2] === rozsah);
+  const vratit = [], prazdne = Object.fromEntries(Object.keys(pole).map(f => [f, null]));
+  let ok = true;
+  urovne.forEach(([dok, k], i) => {
+    if (i < cil || (i > cil && !S[dok][k])) return;
+    vratit.push([dok, k, puvodni(dok, k)]);
+    if (i === cil) { ok = uloz(dok, { [k]: pole }); return; }
+    const zbyde = ['c', 'n', 'o'].some(f => S[dok][k][f] && !(f in pole));
+    ok = uloz(dok, { [k]: zbyde ? prazdne : null }) && ok;
   });
+  if (ok) hlaska(`${n || r.jmeno}: ${D.kat[kat].n}, ${D.osoby[os].n}`, () => vratit.forEach(([dok, k, p]) => uloz(dok, { [k]: p })));
 }
 
 function otevriKategorii(id) {
@@ -439,6 +535,7 @@ function otevriKategorii(id) {
   okno.innerHTML = `<div class="hlavicka"><div><p>${k ? 'Upravit kategorii' : 'Nová kategorie'}</p></div><button class="ikonove" data-a="zavri" aria-label="Zavřít">${ikona('x')}</button></div>
     <div class="telo"><label class="pole">Název<input id="k-nazev" value="${esc(k?.n || '')}" maxlength="40" placeholder="Například Pes"></label>
       <label class="pole">Skupina<select id="k-skupina">${volby(Object.entries(SKUPINY), k?.g || 'ostatni')}</select></label>
+      <label class="pole">Pro koho, když není řečeno jinak<select id="k-osoba">${volby([['karta', 'Podle karty, kterou se platilo'], ...Object.values(D.osoby).map(o => [o.id, o.n])], k?.os || 'karta')}</select></label>
       ${k && !k.vlastni ? '' : `<h3>Ikona</h3><div class="ikony">${IKONY_VLASTNI.map(i => `<label><input type="radio" name="k-ikona" value="${i}" ${i === (k?.i || 'tag') ? 'checked' : ''}><span>${ikona(i)}</span></label>`).join('')}</div>`}</div>
     <div class="pata">${k?.vlastni ? `<button class="vedlejsi" data-a="smaz-kat" data-v="${id}">Smazat</button>` : ''}<button class="hlavni" data-a="uloz-kat">Uložit</button></div>`;
   okno.showModal();
@@ -453,23 +550,35 @@ function zeptejSe(text, tlacitko, co) {
 
 /* ---------- 8. Klepnutí a psaní ---------- */
 function jdi(zalozka) { if (location.hash === '#' + zalozka) { P.zalozka = zalozka; kresli(); } else location.hash = zalozka; scrollTo(0, 0); }
-const naPohyby = f => { Object.assign(P, { hledej: '', kat: '', kdo: '', kdy: '', klic: '', razeni: 'datum', zobrazeno: 120 }, f); jdi('pohyby'); };
+const naPohyby = f => { Object.assign(P, { hledej: '', kat: '', os: '', kdo: '', kdy: '', klic: '', razeni: 'datum', zobrazeno: 120, hotove: [] }, f); jdi('pohyby'); };
 
 const AKCE = {
   mesic: v => { P.obdobi = v; kresli(); },
   posun: v => { if (v) { P.obdobi = v; kresli(); } },
   rezim: v => { P.obdobi = v === 'rok' ? (D.uplne.at(-1) || P.obdobi).slice(0, 4) : P.obdobi.length === 4 ? D.uplne.filter(m => m.startsWith(P.obdobi)).at(-1) || D.mesice.at(-1) : P.obdobi; kresli(); },
   'mesic-detail': v => { P.obdobi = v; jdi('prehled'); },
-  kategorie: v => naPohyby({ kat: v, kdy: P.obdobi }),
-  bunka: (v, b) => naPohyby({ kat: v, kdy: b.dataset.m }),
+  kategorie: v => naPohyby({ kat: v, kdy: P.obdobi, os: P.osoba }),
+  bunka: (v, b) => naPohyby({ kat: v, kdy: b.dataset.m || P.rok, os: b.dataset.o || '' }),
+  osoba: v => { P.osoba = v; kresli(); },
   klic: v => naPohyby({ klic: v }),
   'klic-rok': v => naPohyby({ klic: v, kdy: P.rok }),
   'kdo-rok': v => naPohyby({ kdo: v, kdy: P.rok }),
   'zrus-klic': () => { P.klic = ''; kresliSeznam(); },
-  zaradit: () => naPohyby({ kat: 'nezarazeno' }),
+  zaradit: () => { if (okno.open) okno.close(); naPohyby({ kat: 'nezarazeno' }); },
   'seznam-vse': () => naPohyby({}),
   dalsi: () => { P.zobrazeno += 200; kresliSeznam(); },
   detail: v => otevriDetail(v),
+  'tag-prijemce': (v, b) => {
+    const k = b.dataset.k, puv = puvodni('pravidla', k), jm = D.klice[k][0].jmeno;
+    if (!P.hotove.includes(k)) P.hotove.push(k);
+    if (uloz('pravidla', { [k]: { o: v } })) hlaska(`${jm}: pro koho ${D.osoby[v].n}`, () => uloz('pravidla', { [k]: puv }));
+  },
+  'vyber-os': (v, b) => { P.detail.os = v; okno.querySelectorAll('.osoby button').forEach(x => x.setAttribute('aria-pressed', x === b)); },
+  nahrat: () => otevriNahravani(),
+  'pridej-osobu': () => { const n = $('#nova-osoba').value.trim(); if (!n) { $('#nova-osoba').focus(); return; }
+    $('#nova-osoba').value = ''; document.activeElement.blur();
+    uloz('osoby', { [(slug(n).toLowerCase() || 'osoba') + '-' + Date.now().toString(36)]: { n, p: Object.keys(D.osoby).length } }); hlaska(`Štítek ${n} přidaný.`); },
+  'smaz-osobu': v => { const puv = { ...S.osoby[v] }; if (uloz('osoby', { [v]: null })) hlaska(`Štítek ${puv.n} smazaný, jeho platby se zařadí automaticky.`, () => uloz('osoby', { [v]: puv })); },
   'vyber-kat': (v, b) => { P.detail.kat = v; okno.querySelectorAll('.volby button').forEach(x => x.setAttribute('aria-pressed', x === b)); },
   'uloz-detail': ulozDetail,
   zavri: () => okno.close(),
@@ -481,7 +590,7 @@ const AKCE = {
     if (!n) { $('#k-nazev').focus(); return; }
     const id = P.detail.id || (slug(n).toLowerCase() || 'kat') + '-' + Date.now().toString(36);
     const ik = okno.querySelector('[name=k-ikona]:checked');
-    const nova = { n, g: $('#k-skupina').value, ...(ik ? { i: ik.value } : {}), ...(P.detail.id ? {} : { d: 'v' }) };
+    const nova = { n, g: $('#k-skupina').value, os: $('#k-osoba').value, ...(ik ? { i: ik.value } : {}), ...(P.detail.id ? {} : { d: 'v' }) };
     okno.close(); uloz('kategorie', { [id]: nova });
   },
   'smaz-kat': v => { okno.close(); zeptejSe(`Smazat kategorii ${D.kat[v].n}? Platby v ní se zařadí automaticky, nebo spadnou do Nezařazených.`, 'Smazat', () => uloz('kategorie', { [v]: null })); },
@@ -501,18 +610,20 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
-  const f = { 'f-kdy': 'kdy', 'f-kat': 'kat', 'f-kdo': 'kdo', 'f-raz': 'razeni' }[t.id];
+  const f = { 'f-kdy': 'kdy', 'f-kat': 'kat', 'f-os': 'os', 'f-kdo': 'kdo', 'f-raz': 'razeni' }[t.id];
   if (f) { P[f] = t.value; P.zobrazeno = 120; t.blur(); kresli(); }
   if (t.id === 'v-rok') { P.rok = t.value; t.blur(); kresli(); }
-  if (t.id === 'd-vse') P.detail.vse = t.checked;
-  if (t.id === 'soubory' && t.files.length) { const s = [...t.files]; t.blur(); nahraj(s); }
+  if (t.id === 'd-rozsah') P.detail.rozsah = t.value;
+  if (t.matches('.soubory') && t.files.length) { const s = [...t.files]; t.blur(); nahraj(s); t.value = ''; }
   if (t.dataset.zarad && t.value) {
     const k = t.dataset.zarad, puv = puvodni('pravidla', k), r = D.klice[k][0], kat = t.value;
     t.blur();
+    if (!P.hotove.includes(k)) P.hotove.push(k);
     if (uloz('pravidla', { [k]: { c: kat } })) hlaska(`${r.jmeno}: ${D.kat[kat].n}`, () => uloz('pravidla', { [k]: puv }));
   }
   if (t.dataset.lim) { const n = Math.round(+t.value.replace(/[^\d]/g, '')); uloz('kategorie', { [t.dataset.lim]: { lim: n || 0 } }); hlaska(n ? `Limit ${kc(n)} uložený.` : 'Limit zrušený.'); }
-  if (t.dataset.karta) { const n = t.value.trim(); uloz('karty', { [t.dataset.karta]: n ? { n } : null }); hlaska('Jméno karty uložené.'); }
+  if (t.dataset.karta) { const o = t.value; t.blur(); if (uloz('karty', { [t.dataset.karta]: { o: o || null, n: null } })) hlaska(o ? `Karta •••• ${t.dataset.karta}: ${D.osoby[o].n}` : 'Karta je bez jména.'); prekresliNahravani(); }
+  if (t.dataset.osoba) { const n = t.value.trim(); if (n) uloz('osoby', { [t.dataset.osoba]: { n } }); else t.value = D.osoby[t.dataset.osoba].n; }
 });
 document.addEventListener('focusout', () => setTimeout(() => { if (P.cekaKresleni) kresli(); }, 0));
 
