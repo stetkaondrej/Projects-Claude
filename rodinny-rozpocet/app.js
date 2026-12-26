@@ -29,6 +29,8 @@ const mnoz = (n, a, b, c) => `${NF0.format(n)}\u00a0${n === 1 ? a : n > 1 && n <
 /* přebytek zeleně s plusem, nedostatek červeně s minusem */
 const bilance = (n, text = kc(n)) => Math.abs(n) < 0.5 ? text : `<span class="bilance ${n < 0 ? 'minus' : 'plus'}">${n > 0 ? '+' : ''}${text}</span>`;
 const bilanceText = n => `${n < 0 ? 'Chybělo' : 'Zbylo'} ${n >= 0.5 ? '+' : ''}${kc(n)}`;
+/* pod grafem: na širokém displeji "led", na telefonu jen číslo měsíce, ať popisky nesplývají */
+const mesicPopis = m => `<span class="dlouhy">${MESK[+m.slice(5) - 1]}</span><span class="kratky">${+m.slice(5)}</span>`;
 const plateb = n => mnoz(n, 'platba', 'platby', 'plateb');
 
 let casHlasky;
@@ -151,7 +153,7 @@ function prehled() {
     const v = D.mes[m], u = D.uplne.includes(m);
     return `<button data-a="mesic" data-v="${m}" aria-pressed="${rok ? m.startsWith(o) && u : m === o}" class="${u ? '' : 'neuplny'}"
       data-tip="${esc(`${nazevMesice(m)}\nVýdaje ${kc(v.utraceno)}\nPříjmy ${kc(v.prijmy)}${u ? '' : '\nNeúplný měsíc, chybí část výpisů'}`)}"
-      aria-label="${esc(`${nazevMesice(m)}, výdaje ${kc(v.utraceno)}`)}"><i style="height:${Math.max(2, v.utraceno / max * 100)}%"></i><span>${MESK[+m.slice(5) - 1]}</span></button>`;
+      aria-label="${esc(`${nazevMesice(m)}, výdaje ${kc(v.utraceno)}`)}"><i style="height:${Math.max(2, v.utraceno / max * 100)}%"></i><span>${mesicPopis(m)}</span></button>`;
   }).join('');
 
   const pas = `
@@ -193,13 +195,13 @@ function prehled() {
   const radky = kat.map(([k, v]) => {
     const c = D.kat[k], mes = v.c / mesicu, pr = prumerK[k] || 0, lim = !P.osoba && c.lim || 0;
     const pozn = v.c < 0 ? 'vrátilo se víc, než se utratilo' : lim ? (mes > lim ? `<b class="pres">${ikona('triangle-alert')}o ${kc(mes - lim)} přes limit</b>` : `do limitu zbývá ${kc(lim - mes)}`)
-      : rok ? `průměrně ${kc(mes)} měsíčně` : uplny ? `průměr ${kc(pr)}` : '';
-    return `<li><button data-a="kategorie" data-v="${k}">${znak(c)}<span class="nazev">${esc(c.n)}</span><b class="kolik">${kc(v.c)}</b>
+      : rok ? `${kc(mes)} měsíčně` : uplny ? `průměr ${kc(pr)}` : '';
+    return `<li><button data-a="kategorie" data-v="${k}">${znak(c)}<span class="r1"><span class="nazev">${esc(c.n)}</span><b class="kolik">${kc(v.c)}</b></span>
       <span class="drah"><i style="width:${Math.max(0, mes / maxK * 100)}%;--c:${barva(c.g)}"></i>${lim ? `<u class="lim" style="left:${lim / maxK * 100}%"></u>` : !rok && pr > 0 ? `<u style="left:${pr / maxK * 100}%"></u>` : ''}</span>
-      <small>${plateb(v.n)}</small><small class="vpravo">${pozn}</small></button></li>`;
+      <span class="r2"><small>${plateb(v.n)}</small><small class="vpravo">${pozn}</small></span></button></li>`;
   }).join('');
   const prijmy = Object.entries(s.kat).filter(([k]) => D.kat[k].d === 'p').sort((a, b) => b[1].c - a[1].c)
-    .map(([k, v]) => `<li><button data-a="kategorie" data-v="${k}">${znak(D.kat[k])}<span class="nazev">${esc(D.kat[k].n)}</span><b class="kolik">${kc(v.c)}</b><small>${mnoz(v.n, 'příjem', 'příjmy', 'příjmů')}</small></button></li>`).join('');
+    .map(([k, v]) => `<li><button data-a="kategorie" data-v="${k}">${znak(D.kat[k])}<span class="r1"><span class="nazev">${esc(D.kat[k].n)}</span><b class="kolik">${kc(v.c)}</b></span><span class="r2"><small>${mnoz(v.n, 'příjem', 'příjmy', 'příjmů')}</small></span></button></li>`).join('');
 
   const obsah = `${kZarazeniKarta()}<div class="dva">
     <section><h2>Kam peníze šly</h2>${vyberOsoby}${kat.length ? pruh : ''}<ul class="kategorie">${radky || '<li class="tlumene">Žádné výdaje.</li>'}</ul>
@@ -223,7 +225,7 @@ function zvlastKarta(tx) {
   if (!Object.keys(vse).length) return '';
   return `<section><h2>Mimo rodinnou útratu</h2><ul class="kategorie">${Object.entries(vse).map(([k, v]) => {
     const t = ted[k] || { zaplaceno: 0, vraceno: 0 }, chybi = v.zaplaceno - v.vraceno;
-    return `<li><button data-a="zvlast" data-v="${esc(k)}">${znak(D.kat[k])}<span class="nazev">${esc(D.kat[k].n)}</span><b class="kolik">${kc(t.zaplaceno)}</b><small>vráceno ${kc(t.vraceno)}</small>
+    return `<li><button data-a="zvlast" data-v="${esc(k)}">${znak(D.kat[k])}<span class="r1"><span class="nazev">${esc(D.kat[k].n)}</span><b class="kolik">${kc(t.zaplaceno)}</b></span><span class="r2"><small>vráceno ${kc(t.vraceno)}</small></span>
       <small class="celkem">Celkem od začátku: ${chybi >= 0.5 ? `chybí vrátit <span class="minus">${kc(chybi)}</span>` : chybi <= -0.5 ? `vrátilo se o <span class="plus">${kc(-chybi)}</span> víc` : 'vyrovnáno'}</small></button></li>`;
   }).join('')}</ul><p class="tlumene">Nepočítá se do výdajů, příjmů ani průměrů.</p></section>`;
 }
@@ -273,8 +275,8 @@ function vyber() {
 }
 
 const maStitek = r => r.druh !== 'x' || zvlast(D.kat[r.kat]);
-const radekTx = (r, datum) => `<li><button data-a="detail" data-v="${r.id}">${znak(D.kat[r.kat])}<span class="nazev">${esc(r.jmeno)}</span><b class="kolik ${r.a > 0 ? 'plus' : ''}">${r.a > 0 ? '+' : ''}${kc(r.a)}</b>
-  <small>${esc([datum ? denText(r.d) : '', D.kat[r.kat].n, r.t.x && r.t.x !== r.jmeno ? r.t.x.slice(0, 60) : r.t.l || ''].filter(Boolean).join(' · '))}</small><small class="vpravo">${maStitek(r) ? stitek(r.os) : ''}</small></button></li>`;
+const radekTx = (r, datum) => `<li><button data-a="detail" data-v="${r.id}">${znak(D.kat[r.kat])}<span class="r1"><span class="nazev">${esc(r.jmeno)}</span><b class="kolik ${r.a > 0 ? 'plus' : ''}">${r.a > 0 ? '+' : ''}${kc(r.a)}</b></span>
+  <span class="r2"><small>${esc([datum ? denText(r.d) : '', D.kat[r.kat].n, r.t.x && r.t.x !== r.jmeno ? r.t.x.slice(0, 60) : r.t.l || ''].filter(Boolean).join(' · '))}</small><small class="vpravo">${maStitek(r) ? stitek(r.os) : ''}</small></span></button></li>`;
 
 function kresliSeznam() {
   const tx = vyber(), el = $('#seznam');
@@ -306,7 +308,7 @@ function kZarazeni(tx) {
     <ul class="inbox">${s.map(([k, r]) => {
       const zpravy = [...new Set(r.map(x => x.t.x || x.t.l).filter(Boolean))].slice(0, 2).join(', ');
       const kat = r[0].kat === 'nezarazeno' ? '' : r[0].kat;
-      return `<li class="${kat ? 'hotovo' : ''}"><button data-a="klic" data-v="${esc(k)}"><span class="nazev">${kat ? ikona('check') : ''}${esc(r[0].jmeno)}</span><b class="kolik">${kc(soucet(r, x => x.a))}</b>
+      return `<li class="${kat ? 'hotovo' : ''}"><button data-a="klic" data-v="${esc(k)}"><span class="r1"><span class="nazev">${kat ? ikona('check') : ''}${esc(r[0].jmeno)}</span><b class="kolik">${kc(soucet(r, x => x.a))}</b></span>
         <small>${plateb(r.length)}, naposledy ${denText(r[0].d)}${zpravy ? ' · ' + esc(zpravy) : ''}</small></button>
         <div class="prirad"><select data-zarad="${esc(k)}" id="z-${esc(k)}" aria-label="Kategorie pro ${esc(r[0].jmeno)}">${katVolby(kat, kat ? '' : 'Vybrat kategorii…')}</select>${volbyOsob(r[0].os, 'tag-prijemce', k)}</div></li>`;
     }).join('')}</ul>`;
@@ -330,7 +332,7 @@ function vyhodnoceni() {
   const cary = Array.from({ length: vrch / krok + 1 }, (_, i) => `<span style="bottom:${i * krok / vrch * 100}%">${i ? tis(i * krok) : '0'}</span>`).join('');
   const graf = `<div class="osa"><div class="cary">${cary}</div><div class="dvojice">${mes.map(m => { const v = D.mes[m];
     return `<button data-a="mesic-detail" data-v="${m}" data-tip="${esc(`${nazevMesice(m)}\nPříjmy ${kc(v.prijmy)}\nVýdaje ${kc(v.utraceno)}\n${bilanceText(v.zbylo)}`)}" aria-label="${esc(`${nazevMesice(m)}: příjmy ${kc(v.prijmy)}, výdaje ${kc(v.utraceno)}`)}">
-      <i class="prijem" style="height:${v.prijmy / vrch * 100}%"></i><i class="vydaj" style="height:${v.utraceno / vrch * 100}%"></i><span>${MESK[+m.slice(5) - 1]}</span></button>`; }).join('')}</div></div>
+      <i class="prijem" style="height:${v.prijmy / vrch * 100}%"></i><i class="vydaj" style="height:${v.utraceno / vrch * 100}%"></i><span>${mesicPopis(m)}</span></button>`; }).join('')}</div></div>
     <ul class="legenda"><li><i style="--c:var(--prijem)"></i>Příjmy</li><li><i style="--c:var(--vydaj)"></i>Výdaje</li></ul>`;
 
   /* tabulka kategorie × měsíc: čím sytější políčko, tím víc nad obvyklou útratou */
@@ -349,7 +351,7 @@ function vyhodnoceni() {
     const m = {};
     for (const r of tx) if (r.druh === 'v') { const e = m[f(r)] ??= { c: 0, n: 0, r }; e.c -= r.a; e.n++; }
     const s = Object.entries(m).sort((a, b) => b[1].c - a[1].c).filter(x => x[1].c > 0).slice(0, kolik), mx = s[0]?.[1].c || 1;
-    return `<ul class="zebricek">${s.map(([k, e]) => `<li><button data-a="${akce}" data-v="${esc(k)}"><span class="nazev">${esc(skup === 'klic' ? e.r.jmeno : k)}</span><b class="kolik">${kc(e.c)}</b><span class="drah"><i style="width:${e.c / mx * 100}%"></i></span><small>${plateb(e.n)}</small></button></li>`).join('')}</ul>`;
+    return `<ul class="zebricek">${s.map(([k, e]) => `<li><button data-a="${akce}" data-v="${esc(k)}"><span class="r1"><span class="nazev">${esc(skup === 'klic' ? e.r.jmeno : k)}</span><b class="kolik">${kc(e.c)}</b></span><span class="drah"><i style="width:${e.c / mx * 100}%"></i></span><small>${plateb(e.n)}</small></button></li>`).join('')}</ul>`;
   };
   const prav = pravidelne(), pod = podezrele(), ps = soucet(prav, p => p.castka);
   const nejmene = kat.length ? s.kat : {};
@@ -365,7 +367,7 @@ function vyhodnoceni() {
       ${nejasne > 0 ? `<section><h2>Co není vidět</h2><p>${kc(nejasne)} (${Math.round(nejasne / s.utraceno * 100)} % výdajů) jsou výběry hotovosti, dobití Revolutu a nezařazené platby. U nich výpis neříká, za co se utratilo.</p></section>` : ''}</div></div>
     ${pod.length ? `<section><h2>K prověření</h2><ul class="proverit">${pod.slice(0, 8).map(p => `<li><button data-a="klic" data-v="${esc(p.klic)}">${ikona('triangle-alert')}<span class="nazev">${esc(p.nadpis)}</span><small>${esc(p.text)} Naposledy ${denText(p.d)}.</small></button></li>`).join('')}</ul></section>` : ''}
     <section><h2>Pravidelné platby</h2><p>Zhruba ${kc(ps)} měsíčně, tedy ${kc(ps * 12)} ročně. Vybrané jsou platby, které se opakují skoro každý měsíc v podobné výši.</p>
-      <ul class="kategorie sloupcove">${prav.map(p => `<li><button data-a="klic" data-v="${esc(p.klic)}">${znak(D.kat[p.kat])}<span class="nazev">${esc(p.jmeno)}</span><b class="kolik">${kc(p.castka)}</b><small>${esc(D.kat[p.kat].n)}</small><small class="vpravo">${kc(p.castka * 12)} ročně</small></button></li>`).join('')}</ul></section>`;
+      <ul class="kategorie sloupcove">${prav.map(p => `<li><button data-a="klic" data-v="${esc(p.klic)}">${znak(D.kat[p.kat])}<span class="r1"><span class="nazev">${esc(p.jmeno)}</span><b class="kolik">${kc(p.castka)}</b></span><span class="r2"><small>${esc(D.kat[p.kat].n)}</small><small class="vpravo">${kc(p.castka * 12)} ročně</small></span></button></li>`).join('')}</ul></section>`;
   return [pas, obsah];
 }
 
@@ -432,7 +434,7 @@ function nastaveni() {
     <section><h2>Tvoje pravidla</h2><p class="tlumene">${prav.length ? `${mnoz(prav.length, 'pravidlo má', 'pravidla mají', 'pravidel má')} přednost před automatickým zařazením.` : 'Vzniknou, když platbu zařadíš do kategorie pro celého příjemce.'}</p>
       ${prav.length ? `<details><summary>Zobrazit pravidla</summary><ul class="radky">${prav.map(([k, p, r]) => `<li><span><b>${esc(p.n || r?.jmeno || k.split('__z_')[0].slice(2))}</b><small>${esc([D.kat[p.c]?.n, D.osoby[p.o] && 'pro: ' + D.osoby[p.o].n, k.includes('__z_') ? `jen zpráva „${velke(k.split('__z_')[1].toLowerCase())}…“` : plateb(D.klice[k]?.length || 0)].filter(Boolean).join(' · '))}</small></span><button class="ikonove" data-a="smaz-pravidlo" data-v="${esc(k)}" aria-label="Smazat pravidlo">${ikona('trash-2')}</button></li>`).join('')}</ul></details>` : ''}</section>
     </div><div><section><h2>Kategorie a měsíční limity</h2><p class="tlumene">Limit je nepovinný. Přehled pak ukáže, kolik do něj zbývá.</p>
-      ${Object.entries(SKUPINY).map(([g, n]) => `<h3>${n}</h3><ul class="radky">${Object.values(D.kat).filter(k => k.d === 'v' && k.g === g && k.id !== 'nezarazeno').map(k => `<li>${znak(k)}<label for="lim-${k.id}"><b>${esc(k.n)}</b><small>průměr ${kc(D.prumer.kat?.[k.id] || 0)} · ${k.os === 'karta' ? 'podle karty' : esc((D.osoby[k.os] || D.osoby.rodina).n)}</small></label>
+      ${Object.entries(SKUPINY).map(([g, n]) => `<h3>${n}</h3><ul class="radky limity">${Object.values(D.kat).filter(k => k.d === 'v' && k.g === g && k.id !== 'nezarazeno').map(k => `<li>${znak(k)}<label for="lim-${k.id}"><b>${esc(k.n)}</b><small>průměr ${kc(D.prumer.kat?.[k.id] || 0)} · ${k.os === 'karta' ? 'podle karty' : esc((D.osoby[k.os] || D.osoby.rodina).n)}</small></label>
         <input id="lim-${k.id}" data-lim="${k.id}" inputmode="numeric" value="${k.lim || ''}" placeholder="limit Kč" size="8">
         <button class="ikonove" data-a="uprav-kat" data-v="${k.id}" aria-label="Upravit ${esc(k.n)}">${ikona('pencil')}</button></li>`).join('')}</ul>`).join('')}
       ${Object.values(D.kat).some(zvlast) ? `<h3>Mimo rodinnou útratu</h3><ul class="radky">${Object.values(D.kat).filter(zvlast).map(k => `<li>${znak(k)}<span><b>${esc(k.n)}</b><small>${plateb(D.tx.filter(r => r.kat === k.id).length)} · ${k.os === 'karta' ? 'podle karty' : esc((D.osoby[k.os] || D.osoby.rodina).n)}</small></span><button class="ikonove" data-a="uprav-kat" data-v="${esc(k.id)}" aria-label="Upravit ${esc(k.n)}">${ikona('pencil')}</button></li>`).join('')}</ul>` : ''}
@@ -511,7 +513,7 @@ function otevriDetail(id, rozepsano) {
       <h3>Podrobnosti</h3><label class="pole">Název<input id="d-nazev" value="${esc(p.nazev ?? r.jmeno)}" maxlength="60"></label>
       <dl class="udaje">${udaje.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl></div>
     <div class="pata"><label class="rozsah" for="d-rozsah">Zapamatovat pro<select id="d-rozsah">${volby([
-      ['vse', `všechny platby příjemci (${vsechny.length}) i příští`],
+      ['vse', `všechny platby (${vsechny.length}) i příští`],
       ...(slovo && (seZpravou < vsechny.length || rozsah === 'zprava') ? [['zprava', `jen zprávu „${velke(slovo.toLowerCase())}…“ (${seZpravou}) i příští`]] : []),
       ['jedna', 'jen tuhle platbu']], p.rozsah)}</select></label>
       <button class="hlavni" data-a="uloz-detail">Uložit</button></div>`;
