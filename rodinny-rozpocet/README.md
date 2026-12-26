@@ -52,6 +52,18 @@ Co nesedí nikam, skončí v Nezařazených.
 
 Co patří Rodině a co se řídí kartou, změníš v Nastavení tužkou u kategorie.
 
+## Rozdělení mezi víc osob nebo kategorií
+
+Hodí se třeba pro převody na Revolut, ze kterých platí víc lidí. V detailu platby jsou dvě tlačítka:
+
+- **Rozdělit částku na části**: každá část má svou částku, kategorii a osobu. Osoba se nabídne
+  podle kategorie a jde změnit. Co se nerozdělí, zůstane zařazené jako celá platba.
+- **Rozdělit po platbách**: vybereš víc plateb stejnému příjemci a přiřadíš je najednou.
+
+Části se ukládají k platbě do `nastaveni/zmeny` jako `cast`. V kódu je z jedné platby dělá
+`rozdelCastku` v `data.js`: `D.platby` jsou celé platby, `D.tx` je seznam po částech a z něj se
+počítají všechny součty. Okno kreslí `kresliCasti` v `app.js`.
+
 ## Vyhodnocení podle osob
 
 Nahoře ve Vyhodnocení jsou dvě volby: **pro koho** a **za jaké období** (celý rok,

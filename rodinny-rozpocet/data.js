@@ -8,14 +8,15 @@ const S = {
   vypisy: {},        /* id výpisu -> výpis s pohyby                       */
   kategorie: {},     /* vlastní kategorie, přejmenování a měsíční limity  */
   pravidla: {},      /* klíč příjemce -> { c: kategorie, n: název, o: osoba }   */
-  zmeny: {},         /* id jednoho pohybu -> { c, n, o }                  */
+  zmeny: {},         /* id jednoho pohybu -> { c, n, o, cast: [{ a: částka, c, o }] } */
   karty: {},         /* poslední 4 čísla karty -> { o: osoba }            */
   rucni: {},         /* ručně přidané platby: id -> { d, a, n, c, o, h: hotově, sp: id platby z výpisu } */
   osoby: {}          /* štítky "pro koho": id -> { n: jméno }             */
 };
 
 /* D = to, co se z toho spočítá */
-const D = { kat: {}, osoby: {}, podobne: {}, tx: [], mesice: [], uplne: [], mes: {}, prumer: {}, klice: {} };
+/* platby = jak je poslala banka, tx = totéž, ale rozdělené platby jsou v něm po částech (z toho se počítají součty) */
+const D = { kat: {}, osoby: {}, podobne: {}, platby: [], tx: [], mesice: [], uplne: [], mes: {}, prumer: {}, klice: {} };
 
 const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 const nadpis = s => /[a-zá-ž]/.test(s) ? s : s.toLowerCase().replace(/(^|[\s.*\-/(])([a-zá-ž])/g, (_, a, b) => a + b.toUpperCase());
@@ -128,9 +129,35 @@ function zarad(t, v, vlastni) {
     jmeno, kat, duvod, os, duvodO, zvolena,
     druh: k.d, g: k.g, typ: v.typ, vypis: v.id,
     kdo: t.w ? (majitel ? D.osoby[majitel].n : (S.karty[t.w] && S.karty[t.w].n) || 'Karta ' + t.w) : rucni ? (t.r.h ? 'Hotově' : 'Přidáno ručně') : 'Převody a účet',
-    hledat: norm([jmeno, t.m, t.n, t.x, t.l, t.q, k.n, D.osoby[os].n, Math.abs(t.a)].join(' '))
+    hledat: textHledani(jmeno, t, kat, os)
   };
 }
+const textHledani = (jmeno, t, kat, os, castka) => norm([jmeno, t.m, t.n, t.x, t.l, t.q, D.kat[kat].n, D.osoby[os].n, Math.abs(t.a), castka].join(' '));
+
+/* ---------- Jedna platba rozdělená na části ----------
+   Každá část má svou částku, kategorii a osobu. Co se nerozdělí, je zbytek a ten zůstane zařazený jako celá platba.
+   Část bez kategorie ji přebírá od celé platby. Části nikdy nedají dohromady víc, než byla platba. */
+function rozdelCastku(r) {
+  const casti = S.zmeny[r.id]?.cast, sm = r.a < 0 ? -1 : 1, out = [];
+  if (!Array.isArray(casti)) return [r];
+  let zbyva = Math.round(Math.abs(r.a) * 100);
+  const cast = (id, hal, kat, os, navic) => { const a = sm * hal / 100, k = D.kat[kat];
+    out.push({ ...r, id: `${r.id}#${id}`, castZ: r.id, celkem: r.a, a, u: a, kat, os, druh: k.d, g: k.g, hledat: textHledani(r.jmeno, r.t, kat, os, Math.abs(a)), ...navic }); };
+  casti.forEach((x, i) => {
+    const hal = Math.min(zbyva, Math.round(x.a * 100));
+    if (!(hal > 0)) return;
+    zbyva -= hal;
+    cast(i, hal, D.kat[x.c] ? x.c : r.kat, D.osoby[x.o] ? x.o : r.os, { duvodO: 'rucne', zvolena: '' });
+  });
+  if (!out.length) return [r];
+  r.zakladKat = r.kat; r.zakladOs = r.os;
+  if (zbyva) cast('z', zbyva, r.kat, r.os);
+  else { const nej = [...out].sort((a, b) => Math.abs(b.a) - Math.abs(a.a))[0]; Object.assign(r, { kat: nej.kat, os: nej.os, druh: nej.druh, g: nej.g }); }
+  r.casti = out;
+  return out;
+}
+/* kolik je to plateb, když některé jsou v seznamu po částech */
+const pocetPlateb = tx => new Set(tx.map(r => r.castZ || r.id)).size;
 
 /* ---------- Kalendář ---------- */
 const MES = ['leden', 'únor', 'březen', 'duben', 'květen', 'červen', 'červenec', 'srpen', 'září', 'říjen', 'listopad', 'prosinec'];
@@ -182,19 +209,20 @@ function prepocti() {
   const veVypisu = new Set(vypisy.flatMap(v => v.tx.map(t => t.i)));
   const rucni = Object.entries(S.rucni).filter(([, r]) => r && r.d && !veVypisu.has(r.sp))
     .map(([id, r]) => zarad({ i: id, d: r.d, p: r.d, a: r.a, t: 'rucni', m: r.n || '', r }, { typ: 'rucni', id: '' }, vlastni));
-  D.tx = [...rucni, ...vypisy.flatMap(v => v.tx.map(t => zarad(t, v, vlastni)))].sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : a.id < b.id ? 1 : -1);
+  D.platby = [...rucni, ...vypisy.flatMap(v => v.tx.map(t => zarad(t, v, vlastni)))].sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : a.id < b.id ? 1 : -1);
   /* vratka na účet nemá kartu: dostane štítek toho, kdo u stejného obchodu nakoupil naposledy */
   const kupujici = {};
-  for (const r of D.tx) if (r.druh === 'v' && r.a < 0) kupujici[r.jmeno] = r.os;   /* pro vratky starší než první nákup */
-  for (const r of [...D.tx].reverse()) {
+  for (const r of D.platby) if (r.druh === 'v' && r.a < 0) kupujici[r.jmeno] = r.os;   /* pro vratky starší než první nákup */
+  for (const r of [...D.platby].reverse()) {
     if (r.druh !== 'v') continue;
     if (r.a < 0) kupujici[r.jmeno] = r.os;
     else if (r.duvodO === 'ucet' && kupujici[r.jmeno]) { r.os = kupujici[r.jmeno]; r.duvodO = 'vratka'; r.hledat += ' ' + norm(D.osoby[r.os].n); }
   }
+  D.tx = D.platby.flatMap(rozdelCastku);
   rozepisHotovost();
-  D.podleId = Object.fromEntries(D.tx.map(r => [r.id, r]));
+  D.podleId = Object.fromEntries([...D.tx, ...D.platby].map(r => [r.id, r]));
   D.klice = {};
-  for (const r of D.tx) (D.klice[r.klic] ??= []).push(r);
+  for (const r of D.platby) (D.klice[r.klic] ??= []).push(r);
 
   D.mesice = [];
   if (D.tx.length) {
@@ -247,7 +275,7 @@ function rozepisHotovost() {
 function najdiPary(rucni) {
   const obsazene = new Set(Object.values(S.rucni).map(r => r && r.sp).filter(Boolean)), dny = (a, b) => Math.abs(utc(a) - utc(b)) / DEN;
   const moznosti = [];
-  for (const r of rucni) for (const x of D.tx) {
+  for (const r of rucni) for (const x of D.platby) {
     if (x.rucni || obsazene.has(x.id) || ['splatka', 'urok', 'odmena'].includes(x.t.t) || (x.a > 0) !== (r.a > 0)) continue;
     const rozdil = Math.abs(x.a - r.a), posun = Math.min(dny(x.d, r.d), dny(x.t.p, r.d));
     if (rozdil > 1 || posun > 4) continue;
@@ -262,7 +290,7 @@ function najdiPary(rucni) {
 /* Ruční platby kartou nebo z účtu, které už měly být ve výpisech, ale nejsou */
 function nenalezene() {
   const ucty = Object.values(D.vypisy.reduce((o, v) => { (o[v.ucet] ??= []).push(v); return o; }, {}));
-  return !ucty.length ? [] : D.tx.filter(r => r.rucni && !r.hotove && !r.t.r.ok && ucty.every(vs => utc(vs.at(-1).do) >= utc(r.d) + 5 * DEN));
+  return !ucty.length ? [] : D.platby.filter(r => r.rucni && !r.hotove && !r.t.r.ok && ucty.every(vs => utc(vs.at(-1).do) >= utc(r.d) + 5 * DEN));
 }
 
 const dnesni = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -343,7 +371,7 @@ function podezrele() {
     else if (zk && r.length === 1) out.push({ d: zk.d, klic, nadpis: r[0].jmeno, text: `Jediná platba ${kc(-zk.a, 2)}. Drobné částky slouží k ověření karty, zkontroluj, jestli obchod znáš.` });
   }
   const den = {};
-  for (const r of D.tx) if (r.druh === 'v' && r.a <= -1000 && !['hotovost', 'revolut'].includes(r.kat)) (den[r.klic + r.d + r.a] ??= []).push(r);
+  for (const r of D.platby) if (r.druh === 'v' && r.a <= -1000 && !['hotovost', 'revolut'].includes(r.kat)) (den[r.klic + r.d + r.a] ??= []).push(r);
   for (const g of Object.values(den)) if (g.length > 1) out.push({ d: g[0].d, klic: g[0].klic, nadpis: g[0].jmeno, text: `${g.length}× stejná částka ${kc(-g[0].a)} ve stejný den. Není to dvojí platba?` });
   return out.sort((a, b) => a.d < b.d ? 1 : -1);
 }

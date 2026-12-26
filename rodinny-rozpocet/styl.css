@@ -337,6 +337,10 @@ dialog::backdrop { background: light-dark(#17305c57, #02060e8c); }
 .ikony span { width: 48px; height: 48px; display: grid; place-items: center; border: 1.5px solid var(--linka); border-radius: 16px; background: var(--pole); cursor: pointer; }
 .ikony input:checked + span { border-color: var(--odkaz); box-shadow: inset 0 0 0 1.5px var(--odkaz); } .ikony input:focus-visible + span { outline: 3px solid var(--odkaz); }
 
+.rozdeleni { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .rozdeleni .vedlejsi { flex: 1 1 14em; margin: 0; min-height: 44px; padding: 4px 14px; font-size: 15px; line-height: 1.25; } .vedlejsi .ik { width: 18px; height: 18px; }
+.cast { border: 1px solid var(--linka); border-radius: 20px; background: var(--pole); margin: 0 0 12px; padding: 6px 12px 12px; display: grid; gap: 8px; } .cast legend { float: left; width: 100%; padding: 0; font-size: 14px; font-weight: 600; color: var(--ink2); } .cast select { width: 100%; }
+.castRadek { display: flex; align-items: center; gap: 8px; font-weight: 700; } dialog .castRadek input { flex: 1; height: 54px; font-size: 24px; font-weight: 700; }
+.zbytek { font-size: 15px; line-height: 1.35; } .ctverec.bez { border: 0 !important; }
 #hlaska { position: fixed; z-index: 9; left: 50%; translate: -50%; bottom: calc(162px + env(safe-area-inset-bottom, 0px)); width: max-content; max-width: calc(100vw - 32px); background: #0c1830e0; border-color: #ffffff33; --lesk: #ffffff40; color: #fff; padding: 6px 8px 6px 18px; min-height: 50px; border-radius: 25px; display: flex; align-items: center; gap: 14px; }
 #hlaska button { display: inline-flex; gap: 6px; align-items: center; min-height: 40px; padding: 0 10px; font-weight: 700; color: var(--akcent); }
 #tip { position: fixed; z-index: 10; pointer-events: none; white-space: pre-line; background: #0c1830e6; border-color: #ffffff33; --lesk: #ffffff40; color: #fff; font-size: 14px; line-height: 1.4; padding: 8px 14px; border-radius: 14px; max-width: 260px; }
