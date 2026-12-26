@@ -505,14 +505,22 @@ function otevriDetail(id, rozepsano) {
   okno.querySelector('.telo').scrollTop = 0;
 }
 
+/* Štítek, který by platba dostala sama po přesunu do jiné kategorie */
+function osobaPoZmene(r, kat) {
+  if (['rucne', 'pravidlo'].includes(r.duvodO)) return r.os;
+  const o = D.kat[kat].os;
+  return D.osoby[o] ? o : osobaKarty(r.t.w) || (r.duvodO === 'vratka' ? r.os : 'rodina');
+}
+const oznacOsobu = os => { P.detail.os = os; okno.querySelectorAll('.osoby button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === os)); };
+
 function ulozDetail() {
-  const { id, kat, os, rozsah, puvRozsah } = P.detail, r = D.podleId[id], klic = r.klic, kz = klicZpravy(klic, slovoZpravy(r.t));
+  const { id, kat, os, osVybrana, rozsah, puvRozsah } = P.detail, r = D.podleId[id], klic = r.klic, kz = klicZpravy(klic, slovoZpravy(r.t));
   const n = $('#d-nazev').value.trim();
   okno.close();
   /* ukládá se jen to, co se opravdu změnilo, zbytek dál funguje automaticky */
   const jinam = rozsah !== puvRozsah, pole = {};
   if (kat !== r.kat || (jinam && r.kat !== 'nezarazeno')) pole.c = kat;
-  if (os !== r.os || (jinam && ['rucne', 'pravidlo'].includes(r.duvodO))) pole.o = os;
+  if ((osVybrana && (os !== r.os || kat !== r.kat)) || (jinam && ['rucne', 'pravidlo'].includes(r.duvodO))) pole.o = os;
   if (n && n !== r.jmeno) pole.n = n;
   if (!Object.keys(pole).length) return;
   /* [dokument, klíč] od nejobecnějšího po nejpřesnější; přesnější nastavení téhož pole se zruší, jinak by nové přebilo */
@@ -526,7 +534,7 @@ function ulozDetail() {
     const zbyde = ['c', 'n', 'o'].some(f => S[dok][k][f] && !(f in pole));
     ok = uloz(dok, { [k]: zbyde ? prazdne : null }) && ok;
   });
-  if (ok) hlaska(`${n || r.jmeno}: ${D.kat[kat].n}, ${D.osoby[os].n}`, () => vratit.forEach(([dok, k, p]) => uloz(dok, { [k]: p })));
+  if (ok) hlaska(`${n || r.jmeno}: ${D.kat[kat].n}, ${D.osoby[D.podleId[id].os].n}`, () => vratit.forEach(([dok, k, p]) => uloz(dok, { [k]: p })));
 }
 
 function otevriKategorii(id) {
@@ -573,13 +581,13 @@ const AKCE = {
     if (!P.hotove.includes(k)) P.hotove.push(k);
     if (uloz('pravidla', { [k]: { o: v } })) hlaska(`${jm}: pro koho ${D.osoby[v].n}`, () => uloz('pravidla', { [k]: puv }));
   },
-  'vyber-os': (v, b) => { P.detail.os = v; okno.querySelectorAll('.osoby button').forEach(x => x.setAttribute('aria-pressed', x === b)); },
+  'vyber-os': v => { P.detail.osVybrana = true; oznacOsobu(v); },
   nahrat: () => otevriNahravani(),
   'pridej-osobu': () => { const n = $('#nova-osoba').value.trim(); if (!n) { $('#nova-osoba').focus(); return; }
     $('#nova-osoba').value = ''; document.activeElement.blur();
     uloz('osoby', { [(slug(n).toLowerCase() || 'osoba') + '-' + Date.now().toString(36)]: { n, p: Object.keys(D.osoby).length } }); hlaska(`Štítek ${n} přidaný.`); },
   'smaz-osobu': v => { const puv = { ...S.osoby[v] }; if (uloz('osoby', { [v]: null })) hlaska(`Štítek ${puv.n} smazaný, jeho platby se zařadí automaticky.`, () => uloz('osoby', { [v]: puv })); },
-  'vyber-kat': (v, b) => { P.detail.kat = v; okno.querySelectorAll('.volby button').forEach(x => x.setAttribute('aria-pressed', x === b)); },
+  'vyber-kat': (v, b) => { P.detail.kat = v; if (!P.detail.osVybrana) oznacOsobu(osobaPoZmene(D.podleId[P.detail.id], v)); okno.querySelectorAll('.volby button').forEach(x => x.setAttribute('aria-pressed', x === b)); },
   'uloz-detail': ulozDetail,
   zavri: () => okno.close(),
   zpet: () => { const f = hlaska.zpet; $('#hlaska').hidden = true; if (f) f(); },
