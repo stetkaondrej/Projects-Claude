@@ -121,7 +121,7 @@ přiřazení se vrátí.
 | Soubor | Co v něm je | Obtížnost změny |
 |---|---|---|
 | `obchodnici.js` | Kategorie a slovník obchodníků | lehká, začni tady |
-| `styl.css` | Barvy a vzhled, barvy jsou úplně nahoře | lehká |
+| `styl.css` | Barvy a skleněný vzhled, barvy jsou úplně nahoře (`--svetlo1` až `4` je pozadí, `--sklo…` panely) | lehká |
 | `index.html` | Kostra stránky | lehká |
 | `data.js` | Zařazování, součty, průměry, pravidelné platby | střední |
 | `app.js` | Co se kreslí a co se stane po klepnutí | střední |
