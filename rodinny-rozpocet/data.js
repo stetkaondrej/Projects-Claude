@@ -205,7 +205,7 @@ function prepocti() {
   D.uplne = D.mesice.filter(m => jeUplny(m, ucty));
   const podle = {};
   for (const r of D.tx) (podle[r.m] ??= []).push(r);
-  D.mes = Object.fromEntries(D.mesice.map(m => [m, souhrn(podle[m] || [])]));
+  D.mes = Object.fromEntries(D.mesice.map(m => [m, Object.assign(souhrn(podle[m] || []), { tx: podle[m] || [] })]));
 
   const n = D.uplne.length || 1;
   D.prumer = { utraceno: 0, prijmy: 0, kat: {} };

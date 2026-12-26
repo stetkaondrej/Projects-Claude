@@ -25,6 +25,12 @@
   --g-volno: light-dark(#ee7fac, #e24d8b);
   --g-ostatni: light-dark(#8a94a3, #7c8696);
   --g-nic: light-dark(#8a94a3, #7c8696);
+  /* osoby v grafech, pořadí barev je ověřené i pro barvoslepé */
+  --o-rodina: light-dark(#00b894, #00a888);
+  --o-1: light-dark(#ee7fac, #e24d8b);
+  --o-2: light-dark(#f2a600, #d28e05);
+  --o-3: light-dark(#6a4ce2, #9887ef);
+  --o-4: light-dark(#8a94a3, #7c8696);
   --prijem: light-dark(#257de0, #338ced);
   --vydaj: light-dark(#f47230, #e76624);
 }
@@ -178,7 +184,8 @@ section { margin-bottom: 40px; }
 .proKoho button { display: grid; padding: 8px 12px; border: 1.5px solid var(--linka); border-radius: 12px; line-height: 1.3; }
 .proKoho span { font-size: 14px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .proKoho b { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tabOsoby { max-width: 760px; }
+.tabOsoby, .tabMesice { max-width: 760px; } .tabMesice .neuplny { color: var(--ink2); } .popisSouctu { display: none; } .popisSouctu th { text-align: start; color: var(--ink2); }
+.proKoho small { color: var(--ink2); font-size: 13px; }
 
 /* ---------- pohyby ---------- */
 main select, main input:not([type=file]), dialog select, dialog input:not([type=checkbox], [type=radio]) { height: 46px; border: 1.5px solid var(--linka); border-radius: 10px; background: var(--bg); padding: 0 12px; font-size: 16px; }
@@ -202,7 +209,12 @@ main select, main input:not([type=file]), dialog select, dialog input:not([type=
 .dvojice button { flex: 1; position: relative; display: flex; justify-content: center; align-items: flex-end; gap: 2px; padding-bottom: 28px; }
 .dvojice button:hover { background: var(--plocha); }
 .dvojice i { width: min(20px, 36%); border-radius: 4px 4px 0 0; }
-.dvojice button > span { position: absolute; bottom: 0; line-height: 24px; font-size: 13px; color: var(--ink2); }
+.dvojice button > span:not(.stoh) { position: absolute; bottom: 0; line-height: 24px; font-size: 13px; color: var(--ink2); }
+.stoh { height: 100%; width: min(34px, 72%); display: flex; flex-direction: column-reverse; gap: 2px; }
+.dvojice .stoh i { width: 100%; flex: none; background: var(--c); border-radius: 0; } .dvojice .stoh i:last-child { border-radius: 4px 4px 0 0; }
+.dvojice .neuplny .stoh { opacity: .55; }
+.dvojice [aria-pressed=true] { background: var(--plocha); box-shadow: inset 0 -3px 0 var(--odkaz); } .dvojice [aria-pressed=true] > .popisek { color: var(--ink); font-weight: 700; }
+.bod { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--c); margin-inline-end: 6px; }
 .prijem { background: var(--prijem); } .vydaj { background: var(--vydaj); }
 
 .scroll { overflow-x: auto; margin-bottom: 10px; }
@@ -312,6 +324,19 @@ dialog::backdrop { background: #0a0f1a99; }
   #hlaska { bottom: 24px; }
   .pridat { position: static; width: auto; height: 44px; padding: 0 16px; border-radius: 22px; display: inline-flex; align-items: center; gap: 8px; font-weight: 700; box-shadow: none; flex: none; }
   .pridat .ik { width: 18px; height: 18px; } .pridat span { position: static; width: auto; height: auto; clip-path: none; }
+}
+/* na telefonu: kategorie a celkem nahoře, pod nimi částka každé osoby */
+@media (max-width: 640px) {
+  .tabOsoby, .tabOsoby tbody, .tabOsoby tfoot { display: block; } .tabOsoby thead { display: none; }
+  .tabOsoby tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.4em, 1fr)); gap: 4px; padding: 10px 0; border-top: 1px solid var(--linka); }
+  .tabOsoby th, .tabOsoby td { height: auto; padding: 0; border: 0; }
+  .tabOsoby .name { grid-column: 1 / -2; grid-row: 1; position: static; font-size: 16px; white-space: normal; }
+  .tabOsoby .celkem { grid-column: -2 / -1; grid-row: 1; font-size: 16px; }
+  .tabOsoby td[data-l] { display: grid; } .tabOsoby td[data-l]::before { content: attr(data-l); font-size: 13px; color: var(--ink2); padding: 0 8px; }
+  .tabOsoby tfoot td[data-l] b { padding: 0 8px; }
+  .tabMesice { font-size: 12px; } .tabMesice th, .tabMesice td { padding: 0 3px; } .tabMesice .tepl { padding: 0; } .tabMesice .tepl button { padding: 0 3px; }
+  .tabMesice .name { padding: 0; min-width: 0; } .tabMesice tfoot .name span { position: absolute; clip-path: inset(50%); }
+  .tabMesice .popisSouctu { display: table-row; } .tabMesice .popisSouctu + tr :is(th, td) { height: 26px; border: 0; } .tabMesice .popisSouctu th { height: 30px; vertical-align: bottom; }
 }
 @media (max-width: 520px) {
   .nahratHlava i { display: none; } .hlava { gap: 10px; }

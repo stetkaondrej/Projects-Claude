@@ -15,6 +15,7 @@ const P = {
   zalozka: 'prehled', obdobi: '', zvoleno: false, rok: '',   /* zvoleno = období vybral uživatel */
   mojeOsoba: '',                               /* koho naposledy vybral u ruční platby */
   osoba: '',                                   /* Přehled jen pro jednu osobu */
+  vOsoba: '', vKdy: '',                        /* Vyhodnocení: pro koho a který měsíc ('' = všichni, celý rok) */
   hledej: '', kat: '', os: '', kdo: '', kdy: '', klic: '', zobrazeno: 120, razeni: 'datum',
   hotove: [],                                  /* právě zařazení příjemci, ať hned nezmizí ze seznamu */
   adresa: 'prehled',                           /* obrazovka v adrese za #, aby fungoval i krok zpět v telefonu */
@@ -366,72 +367,136 @@ function kZarazeni(tx) {
 }
 
 /* ---------- 5. Vyhodnocení ---------- */
+const krokOsy = max => [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].map(x => x * 1000).find(x => max / x <= 5) || 1e6;
+const osaCary = (vrch, krok) => `<div class="cary">${Array.from({ length: vrch / krok + 1 }, (_, i) => `<span style="bottom:${i * krok / vrch * 100}%">${i ? tis(i * krok) : '0'}</span>`).join('')}</div>`;
+
 function vyhodnoceni() {
   const roky = [...new Set(D.uplne.map(m => m.slice(0, 4)))];
   if (!roky.length) return [`<p class="velky">Vyhodnocení</p>`, `<p class="tlumene">Vyhodnocení se objeví, až budou nahrané výpisy ze všech účtů aspoň za jeden celý měsíc.</p>`];
   if (!roky.includes(P.rok)) P.rok = roky.at(-1);
   const mes = D.uplne.filter(m => m.startsWith(P.rok)), n = mes.length, tx = txObdobi(P.rok), s = souhrn(tx);
   const minus = mes.filter(m => D.mes[m].zbylo < 0).length;
-  const pas = `<div class="nadpisradek"><h2 class="velky">${s.zbylo >= 0 ? `V roce ${P.rok} zbývalo měsíčně ${bilance(s.zbylo / n)}` : `V roce ${P.rok} chybělo měsíčně ${bilance(s.zbylo / n)}`}</h2>
-    ${roky.length > 1 ? `<select id="v-rok" aria-label="Rok">${volby(roky.map(r => [r, r]), P.rok)}</select>` : ''}</div>
+
+  /* pro koho a za jaké období se stránka ukazuje */
+  if (!D.osoby[P.vOsoba]) P.vOsoba = '';
+  if (!D.mesice.includes(P.vKdy) || !P.vKdy.startsWith(P.rok)) P.vKdy = '';
+  const kdo = P.vOsoba && D.osoby[P.vOsoba].n, txO = kdo ? tx.filter(r => r.os === P.vOsoba) : tx, so = kdo ? souhrn(txO) : s;
+  const poMesicich = Object.fromEntries(mes.map(m => [m, kdo ? souhrn(D.mes[m].tx.filter(r => r.os === P.vOsoba)) : D.mes[m]]));
+  const vyberRoku = roky.length > 1 ? `<select id="v-rok" aria-label="Rok">${volby(roky.map(r => [r, r]), P.rok)}</select>` : '';
+  const nejdrazsi = [...mes].sort((a, b) => poMesicich[b].utraceno - poMesicich[a].utraceno)[0];
+  const pas = kdo ? `<div class="nadpisradek"><h2 class="velky">${esc(kdo)}: ${kc(so.utraceno / n)} měsíčně</h2>${vyberRoku}</div>
+    <dl><div><dt>Za rok ${P.rok}</dt><dd>${kc(so.utraceno)}</dd></div><div><dt>Podíl na výdajích</dt><dd>${Math.round(so.utraceno / (s.utraceno || 1) * 100)} %</dd></div><div><dt>Nejdražší měsíc</dt><dd>${MES[+nejdrazsi.slice(5) - 1]}<small>${kc(poMesicich[nejdrazsi].utraceno)}</small></dd></div></dl>
+    <p class="podtitul">Počítá se ${mnoz(n, 'úplný měsíc', 'úplné měsíce', 'úplných měsíců')} a jen platby se štítkem ${esc(kdo)}.</p>`
+  : `<div class="nadpisradek"><h2 class="velky">${s.zbylo >= 0 ? `V roce ${P.rok} zbývalo měsíčně ${bilance(s.zbylo / n)}` : `V roce ${P.rok} chybělo měsíčně ${bilance(s.zbylo / n)}`}</h2>
+    ${vyberRoku}</div>
     <dl><div><dt>Výdaje měsíčně</dt><dd>${kc(s.utraceno / n)}</dd></div><div><dt>Příjmy měsíčně</dt><dd>${kc(s.prijmy / n)}</dd></div><div><dt>Měsíce s mínusem</dt><dd>${minus} z ${n}</dd></div></dl>
     <p class="podtitul">Počítá se ${mnoz(n, 'úplný měsíc', 'úplné měsíce', 'úplných měsíců')}. Převody mezi vlastními účty a spoření se do výdajů nepočítají.</p>`;
 
   /* graf příjmy a výdaje */
   const max = Math.max(...mes.flatMap(m => [D.mes[m].utraceno, D.mes[m].prijmy]));
-  const krok = [10, 20, 25, 50, 100, 200, 250, 500, 1000].map(x => x * 1000).find(x => max / x <= 5) || 1e6, vrch = Math.ceil(max / krok) * krok;
-  const cary = Array.from({ length: vrch / krok + 1 }, (_, i) => `<span style="bottom:${i * krok / vrch * 100}%">${i ? tis(i * krok) : '0'}</span>`).join('');
-  const graf = `<div class="osa"><div class="cary">${cary}</div><div class="dvojice">${mes.map(m => { const v = D.mes[m];
+  const krok = krokOsy(max), vrch = Math.ceil(max / krok) * krok;
+  const graf = `<div class="osa">${osaCary(vrch, krok)}<div class="dvojice">${mes.map(m => { const v = D.mes[m];
     return `<button data-a="mesic-detail" data-v="${m}" data-tip="${esc(`${nazevMesice(m)}\nPříjmy ${kc(v.prijmy)}\nVýdaje ${kc(v.utraceno)}\n${bilanceText(v.zbylo)}`)}" aria-label="${esc(`${nazevMesice(m)}: příjmy ${kc(v.prijmy)}, výdaje ${kc(v.utraceno)}`)}">
       <i class="prijem" style="height:${v.prijmy / vrch * 100}%"></i><i class="vydaj" style="height:${v.utraceno / vrch * 100}%"></i><span>${mesicPopis(m)}</span></button>`; }).join('')}</div></div>
     <ul class="legenda"><li><i style="--c:var(--prijem)"></i>Příjmy</li><li><i style="--c:var(--vydaj)"></i>Výdaje</li></ul>`;
 
   /* tabulka kategorie × měsíc: čím sytější políčko, tím víc nad obvyklou útratou */
-  const kat = Object.keys(s.kat).filter(k => D.kat[k].d === 'v').sort((a, b) => s.kat[b].c - s.kat[a].c);
-  const hlava = `<tr><th class="name">Kategorie</th>${mes.map(m => `<th>${MESK[+m.slice(5) - 1]}</th>`).join('')}<th>Průměr</th><th>Celkem</th></tr>`;
+  const kat = Object.keys(so.kat).filter(k => D.kat[k].d === 'v').sort((a, b) => so.kat[b].c - so.kat[a].c);
+  const hlava = `<tr><th class="name">Kategorie</th><th>Celý rok</th><th>Měsíčně</th>${mes.map(m => `<th>${MESK[+m.slice(5) - 1]}</th>`).join('')}</tr>`;
   const telo = kat.map(k => {
-    const h = mes.map(m => D.mes[m].kat[k]?.c || 0), mx = Math.max(...h, 1);
-    return `<tr><th class="name">${esc(D.kat[k].n)}</th>${h.map((c, i) => `<td class="tepl"><button data-a="bunka" data-v="${k}" data-m="${mes[i]}" style="--s:${Math.round(Math.max(0, c) / mx * 62)}%" ${c ? '' : 'disabled'}>${c ? NF0.format(Math.round(c)).replace('-', '−') : '·'}</button></td>`).join('')}<td><b>${NF0.format(Math.round(s.kat[k].c / n))}</b></td><td>${NF0.format(Math.round(s.kat[k].c))}</td></tr>`;
+    const h = mes.map(m => poMesicich[m].kat[k]?.c || 0), mx = Math.max(...h, 1);
+    return `<tr><th class="name">${esc(D.kat[k].n)}</th><td><b>${cislo(so.kat[k].c)}</b></td><td>${cislo(so.kat[k].c / n)}</td>${h.map((c, i) => `<td class="tepl"><button data-a="bunka" data-v="${k}" data-m="${mes[i]}" data-o="${esc(P.vOsoba)}" style="--s:${Math.round(Math.max(0, c) / mx * 62)}%" ${c ? '' : 'disabled'}>${c ? cislo(c) : '·'}</button></td>`).join('')}</tr>`;
   }).join('');
-  const cislo = (n, barevne) => { const t = NF0.format(Math.round(n)).replace('-', '−'); return barevne ? bilance(n, t) : t; };
-  const radekSouctu = (nazev, f, barevne) => `<tr><th class="name">${nazev}</th>${mes.map(m => `<td>${cislo(f(D.mes[m]), barevne)}</td>`).join('')}<td><b>${cislo(f(s) / n, barevne)}</b></td><td>${cislo(f(s), barevne)}</td></tr>`;
-  const tabulka = `<div class="scroll" tabindex="0"><table><thead>${hlava}</thead><tbody>${telo}</tbody><tfoot>${radekSouctu('Výdaje', x => x.utraceno)}${radekSouctu('Příjmy', x => x.prijmy)}${radekSouctu('Rozdíl', x => x.zbylo, true)}</tfoot></table></div>`;
+  const radekSouctu = (nazev, f, barevne) => `<tr><th class="name">${nazev}</th><td><b>${cislo(f(so), barevne)}</b></td><td>${cislo(f(so) / n, barevne)}</td>${mes.map(m => `<td>${cislo(f(poMesicich[m]), barevne)}</td>`).join('')}</tr>`;
+  const tabulka = `<div class="scroll" tabindex="0"><table><thead>${hlava}</thead><tbody>${telo}</tbody><tfoot>${radekSouctu('Výdaje', x => x.utraceno)}${kdo ? '' : radekSouctu('Příjmy', x => x.prijmy) + radekSouctu('Rozdíl', x => x.zbylo, true)}</tfoot></table></div>`;
 
   /* žebříčky */
   const zebricek = (skup, f, akce, kolik) => {
     const m = {};
-    for (const r of tx) if (r.druh === 'v') { const e = m[f(r)] ??= { c: 0, n: 0, r }; e.c -= r.u; e.n++; }
+    for (const r of txO) if (r.druh === 'v') { const e = m[f(r)] ??= { c: 0, n: 0, r }; e.c -= r.u; e.n++; }
     const s = Object.entries(m).sort((a, b) => b[1].c - a[1].c).filter(x => x[1].c > 0).slice(0, kolik), mx = s[0]?.[1].c || 1;
     return `<ul class="zebricek">${s.map(([k, e]) => `<li><button data-a="${akce}" data-v="${esc(k)}"><span class="r1"><span class="nazev">${esc(skup === 'klic' ? e.r.jmeno : k)}</span><b class="kolik">${kc(e.c)}</b></span><span class="drah"><i style="width:${e.c / mx * 100}%"></i></span><small>${plateb(e.n)}</small></button></li>`).join('')}</ul>`;
   };
   const prav = pravidelne(), pod = podezrele(), ps = soucet(prav, p => p.castka);
-  const nejmene = kat.length ? s.kat : {};
-  const nejasne = (nejmene.revolut?.c || 0) + (nejmene.hotovost?.c || 0) + (nejmene.nezarazeno?.c || 0);
+  const nejasne = (so.kat.revolut?.c || 0) + (so.kat.hotovost?.c || 0) + (so.kat.nezarazeno?.c || 0);
 
   const obsah = `
-    <section><h2>Příjmy a výdaje po měsících</h2>${graf}</section>
-    <section><h2>Kategorie po měsících</h2>${tabulka}<p class="tlumene">V korunách. Čím sytější políčko, tím blíž nejdražšímu měsíci dané kategorie. Klepnutím na částku otevřeš platby.</p></section>
-    <section><h2>Pro koho se utrácelo</h2>${tabulkaOsob(s, tx, kat)}<p class="tlumene">Štítek u platby změníš v jejím detailu. Bez ruční změny platí: společné kategorie patří Rodině, osobní tomu, čí kartou se platilo.</p></section>
-    <div class="dva"><section><h2>Komu platíte nejvíc</h2>${zebricek('klic', r => r.klic, 'klic-rok', 12)}</section>
+    ${podleOsob(s, tx, mes)}
+    ${kdo ? '' : `<section><h2>Příjmy a výdaje po měsících</h2>${graf}</section>`}
+    <section><h2>Kategorie po měsících${kdo ? `: ${esc(kdo)}` : ''}</h2>${tabulka}<p class="tlumene">V korunách. Čím sytější políčko, tím blíž nejdražšímu měsíci dané kategorie. Klepnutím na částku otevřeš platby.</p></section>
+    <div class="dva"><section><h2>${kdo ? `Kam šlo nejvíc: ${esc(kdo)}` : 'Komu platíte nejvíc'}</h2>${zebricek('klic', r => r.klic, 'klic-rok', 12)}</section>
     <div><section><h2>Kdo platil</h2>${zebricek('kdo', r => r.kdo, 'kdo-rok', 8)}
       <p class="tlumene">Rozdělené podle karty, kterou se platilo. Převody a trvalé příkazy z účtu nejsou nikomu přiřazené.</p></section>
-      ${nejasne > 0 ? `<section><h2>Co není vidět</h2><p>${kc(nejasne)} (${Math.round(nejasne / s.utraceno * 100)} % výdajů) jsou výběry hotovosti, dobití Revolutu a nezařazené platby. U nich výpis neříká, za co se utratilo.</p></section>` : ''}</div></div>
-    ${pod.length ? `<section><h2>K prověření</h2><ul class="proverit">${pod.slice(0, 8).map(p => `<li><button data-a="klic" data-v="${esc(p.klic)}">${ikona('triangle-alert')}<span class="nazev">${esc(p.nadpis)}</span><small>${esc(p.text)} Naposledy ${denText(p.d)}.</small></button></li>`).join('')}</ul></section>` : ''}
-    <section><h2>Pravidelné platby</h2><p>Zhruba ${kc(ps)} měsíčně, tedy ${kc(ps * 12)} ročně. Vybrané jsou platby, které se opakují skoro každý měsíc v podobné výši.</p>
-      <ul class="kategorie sloupcove">${prav.map(p => `<li><button data-a="klic" data-v="${esc(p.klic)}">${znak(D.kat[p.kat])}<span class="r1"><span class="nazev">${esc(p.jmeno)}</span><b class="kolik">${kc(p.castka)}</b></span><span class="r2"><small>${esc(D.kat[p.kat].n)}</small><small class="vpravo">${kc(p.castka * 12)} ročně</small></span></button></li>`).join('')}</ul></section>`;
+      ${nejasne > 0 ? `<section><h2>Co není vidět</h2><p>${kc(nejasne)} (${Math.round(nejasne / so.utraceno * 100)} % výdajů) jsou výběry hotovosti, dobití Revolutu a nezařazené platby. U nich výpis neříká, za co se utratilo.</p></section>` : ''}</div></div>
+    ${pod.length && !kdo ? `<section><h2>K prověření</h2><ul class="proverit">${pod.slice(0, 8).map(p => `<li><button data-a="klic" data-v="${esc(p.klic)}">${ikona('triangle-alert')}<span class="nazev">${esc(p.nadpis)}</span><small>${esc(p.text)} Naposledy ${denText(p.d)}.</small></button></li>`).join('')}</ul></section>` : ''}
+    ${kdo ? '' : `<section><h2>Pravidelné platby</h2><p>Zhruba ${kc(ps)} měsíčně, tedy ${kc(ps * 12)} ročně. Vybrané jsou platby, které se opakují skoro každý měsíc v podobné výši.</p>
+      <ul class="kategorie sloupcove">${prav.map(p => `<li><button data-a="klic" data-v="${esc(p.klic)}">${znak(D.kat[p.kat])}<span class="r1"><span class="nazev">${esc(p.jmeno)}</span><b class="kolik">${kc(p.castka)}</b></span><span class="r2"><small>${esc(D.kat[p.kat].n)}</small><small class="vpravo">${kc(p.castka * 12)} ročně</small></span></button></li>`).join('')}</ul></section>`}`;
   return [pas, obsah];
 }
 
-/* Tabulka kategorie × osoba za celý rok */
-function tabulkaOsob(s, tx, kat) {
+const cislo = (n, barevne) => { const t = NF0.format(Math.round(n)).replace('-', '−'); return barevne ? bilance(n, t) : t; };
+
+/* Barva patří osobě, ne pořadí: Rodina má vždy první, ostatní podle pořadí štítků */
+const barvaOsoby = id => id === 'rodina' ? 'var(--o-rodina)' : `var(--o-${Math.min(4, Object.keys(D.osoby).filter(x => x !== 'rodina').indexOf(id) + 1)})`;
+
+/* ---------- Vyhodnocení podle osob: pro koho × za jaké období × kategorie ---------- */
+function podleOsob(s, tx, mes) {
+  const os = Object.values(D.osoby), kdy = P.vKdy, n = mes.length, o = P.vOsoba;
+  const vsechny = D.mesice.filter(m => m.startsWith(P.rok));
+  const popisMes = m => velke(MES[+m.slice(5) - 1]) + (mes.includes(m) ? '' : ' (neúplný)');
+  const za = kdy ? D.mes[kdy] : s, txKdy = kdy ? D.mes[kdy].tx : tx, castka = (x, id) => id ? x.os[id] || 0 : x.utraceno;
+  const obdobi = kdy ? `${MES[+kdy.slice(5) - 1]} ${P.rok}` : `celý rok ${P.rok}`;
+
+  const vyber = `<div class="nadpisradek"><h2>Podle osob</h2><select id="v-kdy" aria-label="Období">${volby([['', `Celý rok ${P.rok}`], ...vsechny.map(m => [m, popisMes(m)])], kdy)}</select></div>
+    <div class="proKoho" role="group" aria-label="Pro koho">${[['', 'Všichni'], ...os.map(x => [x.id, x.n])].map(([id, jm]) => `<button data-a="v-osoba" data-v="${esc(id)}" aria-pressed="${o === id}"><span>${id ? `<i class="bod" style="--c:${barvaOsoby(id)}"></i>` : ''}${esc(jm)}</span><b>${kc(castka(za, id))}</b><small>${id ? Math.round(castka(za, id) / (za.utraceno || 1) * 100) + ' %' : 'výdaje celkem'}</small></button>`).join('')}</div>`;
+
+  /* graf po měsících: všichni = sloupec složený z osob, jedna osoba = jen její výdaje */
+  const max = Math.max(...vsechny.map(m => castka(D.mes[m], o)), 1), krok = krokOsy(max), vrch = Math.ceil(max / krok) * krok;
+  const vrstvy = o ? [D.osoby[o]] : [...os].reverse();   /* odspodu: Rodina, pak ostatní */
+  const graf = `<div class="osa">${osaCary(vrch, krok)}<div class="dvojice">${vsechny.map(m => { const v = D.mes[m];
+    return `<button data-a="v-mesic" data-v="${m}" aria-pressed="${kdy === m}" class="${mes.includes(m) ? '' : 'neuplny'}" data-tip="${esc(`${nazevMesice(m)}${mes.includes(m) ? '' : ' (neúplný)'}\n${(o ? [D.osoby[o]] : os).map(x => `${x.n} ${kc(v.os[x.id] || 0)}`).join('\n')}${o ? '' : `\nCelkem ${kc(v.utraceno)}`}`)}" aria-label="${esc(`${nazevMesice(m)}, ${kc(castka(v, o))}`)}">
+      <span class="stoh">${vrstvy.map(x => `<i style="height:${Math.max(0, v.os[x.id] || 0) / vrch * 100}%;--c:${barvaOsoby(x.id)}"></i>`).join('')}</span><span class="popisek">${mesicPopis(m)}</span></button>`; }).join('')}</div></div>
+    ${o ? '' : `<ul class="legenda">${os.map(x => `<li><i style="--c:${barvaOsoby(x.id)}"></i>${esc(x.n)}</li>`).join('')}</ul>`}
+    <p class="tlumene">Klepnutím na měsíc ukážeš jeho kategorie níž, dalším klepnutím zase celý rok.</p>`;
+
+  return `<section>${vyber}<h3>Výdaje po měsících${o ? `: ${esc(D.osoby[o].n)}` : ''}</h3>${graf}
+      <h3 id="v-kategorie">Kategorie${o ? ` (${esc(D.osoby[o].n)})` : ''}: ${obdobi}</h3>${o ? kategorieOsoby(o, txKdy, kdy, n) : tabulkaOsob(za, txKdy, kdy)}
+      <p class="tlumene">Klepnutím na částku otevřeš platby. Štítek u platby změníš v jejím detailu. Bez ruční změny patří společné kategorie Rodině, osobní tomu, čí kartou se platilo.</p></section>
+    ${o ? '' : `<section><h2>Měsíce podle osob</h2>${tabulkaMesicu(s, mes, vsechny)}</section>`}`;
+}
+
+/* Kategorie jedné osoby za měsíc (proti jejímu průměru), nebo za rok */
+function kategorieOsoby(o, tx, kdy, n) {
+  const s = souhrn(tx.filter(r => r.os === o)), pr = prumerOsoby(o);
+  const kat = Object.entries(s.kat).filter(([k]) => D.kat[k].d === 'v').sort((a, b) => b[1].c - a[1].c);
+  const mx = Math.max(...kat.map(([k, v]) => Math.max(v.c, kdy ? pr[k] || 0 : 0)), 1);
+  return !kat.length ? '<p class="tlumene">Žádné výdaje.</p>' : `<ul class="kategorie">${kat.map(([k, v]) => { const c = D.kat[k];
+    return `<li><button data-a="bunka" data-v="${esc(k)}" data-m="${kdy}" data-o="${esc(o)}">${znak(c)}<span class="r1"><span class="nazev">${esc(c.n)}</span><b class="kolik">${kc(v.c)}</b></span>
+      <span class="drah"><i style="width:${Math.max(0, v.c / mx * 100)}%;--c:${barva(c.g)}"></i>${kdy && pr[k] > 0 ? `<u style="left:${pr[k] / mx * 100}%"></u>` : ''}</span>
+      <span class="r2"><small>${plateb(v.n)}</small><small class="vpravo">${kdy ? pr[k] ? `průměr ${kc(pr[k])}` : '' : `${kc(v.c / n)} měsíčně`}</small></span></button></li>`; }).join('')}</ul>`;
+}
+
+/* Tabulka kategorie × osoba za zvolené období. Na telefonu se z řádku stane dlaždice, viz styl.css */
+function tabulkaOsob(s, tx, kdy) {
   const os = Object.values(D.osoby), po = Object.fromEntries(os.map(o => [o.id, souhrn(tx.filter(r => r.os === o.id))]));
-  const c = n => NF0.format(Math.round(n)).replace('-', '−');
-  return `<div class="scroll" tabindex="0"><table class="tabOsoby"><thead><tr><th class="name">Kategorie</th>${os.map(o => `<th>${esc(o.n)}</th>`).join('')}<th>Celkem</th></tr></thead>
-    <tbody>${kat.map(k => { const mx = Math.max(...os.map(o => po[o.id].kat[k]?.c || 0), 1);
+  const kat = Object.keys(s.kat).filter(k => D.kat[k].d === 'v').sort((a, b) => s.kat[b].c - s.kat[a].c);
+  return `<table class="tabOsoby"><thead><tr><th class="name">Kategorie</th>${os.map(o => `<th>${esc(o.n)}</th>`).join('')}<th>Celkem</th></tr></thead>
+    <tbody>${kat.map(k => { const nej = Math.max(...os.map(o => po[o.id].kat[k]?.c || 0), s.kat[k].c, 1);
       return `<tr><th class="name">${esc(D.kat[k].n)}</th>${os.map(o => { const v = po[o.id].kat[k]?.c || 0;
-        return `<td class="tepl"><button data-a="bunka" data-v="${k}" data-o="${esc(o.id)}" style="--s:${Math.round(Math.max(0, v) / Math.max(mx, s.kat[k].c) * 62)}%" ${v ? '' : 'disabled'}>${v ? c(v) : '·'}</button></td>`; }).join('')}<td>${c(s.kat[k].c)}</td></tr>`; }).join('')}</tbody>
-    <tfoot><tr><th class="name">Výdaje</th>${os.map(o => `<td><b>${c(po[o.id].utraceno)}</b></td>`).join('')}<td><b>${c(s.utraceno)}</b></td></tr>
-      <tr><th class="name">Podíl</th>${os.map(o => `<td>${Math.round(po[o.id].utraceno / s.utraceno * 100)} %</td>`).join('')}<td>100 %</td></tr></tfoot></table></div>`;
+        return `<td class="tepl" data-l="${esc(o.n)}"><button data-a="bunka" data-v="${esc(k)}" data-m="${kdy}" data-o="${esc(o.id)}" aria-label="${esc(`${D.kat[k].n}, ${o.n} ${kc(v)}`)}" style="--s:${Math.round(Math.max(0, v) / nej * 62)}%" ${v ? '' : 'disabled'}>${v ? cislo(v) : '·'}</button></td>`; }).join('')}<td class="celkem"><b>${cislo(s.kat[k].c)}</b></td></tr>`; }).join('')}</tbody>
+    <tfoot><tr><th class="name">Výdaje</th>${os.map(o => `<td data-l="${esc(o.n)}"><b>${cislo(po[o.id].utraceno)}</b></td>`).join('')}<td class="celkem"><b>${cislo(s.utraceno)}</b></td></tr></tfoot></table>`;
+}
+
+/* Tabulka měsíc × osoba. Neúplný měsíc je vidět, ale do součtů se nepočítá. */
+function tabulkaMesicu(s, mes, vsechny) {
+  const os = Object.values(D.osoby), n = mes.length, nej = Object.fromEntries(os.map(o => [o.id, Math.max(...vsechny.map(m => D.mes[m].os[o.id] || 0), 1)]));
+  /* na telefonu je popisek součtu na vlastním řádku, jinak by se velká čísla nevešla */
+  const soucty = (nazev, f) => `<tr class="popisSouctu" aria-hidden="true"><th colspan="${os.length + 2}">${nazev}</th></tr><tr><th class="name"><span>${nazev}</span></th>${os.map(o => `<td><b>${f(s.os[o.id] || 0)}</b></td>`).join('')}<td><b>${f(s.utraceno)}</b></td></tr>`;
+  return `<div class="scroll" tabindex="0"><table class="tabMesice"><thead><tr><th class="name">Měsíc</th>${os.map(o => `<th>${esc(o.n)}</th>`).join('')}<th>Celkem</th></tr></thead>
+    <tbody>${vsechny.map(m => `<tr class="${mes.includes(m) ? '' : 'neuplny'}"><th class="name">${velke(MESK[+m.slice(5) - 1])}${mes.includes(m) ? '' : '*'}</th>${os.map(o => { const v = D.mes[m].os[o.id] || 0;
+      return `<td class="tepl"><button data-a="bunka" data-v="" data-m="${m}" data-o="${esc(o.id)}" aria-label="${esc(`${nazevMesice(m)}, ${o.n} ${kc(v)}`)}" style="--s:${Math.round(Math.max(0, v) / nej[o.id] * 62)}%" ${v ? '' : 'disabled'}>${v ? cislo(v) : '·'}</button></td>`; }).join('')}<td>${cislo(D.mes[m].utraceno)}</td></tr>`).join('')}</tbody>
+    <tfoot>${soucty('Celý rok', cislo)}${soucty('Měsíčně', x => cislo(x / n))}${soucty('Podíl', x => Math.round(x / (s.utraceno || 1) * 100) + ' %')}</tfoot></table></div>
+    ${vsechny.length > n ? '<p class="tlumene">* Neúplný měsíc, chybí část výpisů. Do celého roku ani do průměru se nepočítá.</p>' : ''}`;
 }
 
 /* ---------- 6. Nastavení ---------- */
@@ -849,11 +914,13 @@ const AKCE = {
   'mesic-detail': v => { P.obdobi = v; P.zvoleno = true; jdi('prehled'); },
   kategorie: v => naPodrobnosti({ kat: v, kdy: P.obdobi, os: P.osoba }),
   zvlast: v => naPodrobnosti({ kat: v }),
+  'v-osoba': v => { P.vOsoba = v; kresli(); },
+  'v-mesic': v => { P.vKdy = P.vKdy === v ? '' : v; kresli(); },
   bunka: (v, b) => naPodrobnosti({ kat: v, kdy: b.dataset.m || P.rok, os: b.dataset.o || '' }),
   osoba: v => { P.osoba = v; kresli(); },
   klic: v => naPodrobnosti({ klic: v }),
-  'klic-rok': v => naPodrobnosti({ klic: v, kdy: P.rok }),
-  'kdo-rok': v => naPodrobnosti({ kdo: v, kdy: P.rok }),
+  'klic-rok': v => naPodrobnosti({ klic: v, kdy: P.rok, os: P.vOsoba }),
+  'kdo-rok': v => naPodrobnosti({ kdo: v, kdy: P.rok, os: P.vOsoba }),
   zpatky,
   zaradit: () => { naPohyby({ kat: 'nezarazeno' }); },
   'seznam-vse': () => naPohyby({}),
@@ -922,6 +989,7 @@ document.addEventListener('change', e => {
   const f = { 'f-kdy': 'kdy', 'f-kat': 'kat', 'f-os': 'os', 'f-kdo': 'kdo', 'f-raz': 'razeni' }[t.id];
   if (f) { P[f] = t.value; P.zobrazeno = 120; t.blur(); kresli(); }
   if (t.id === 'v-rok') { P.rok = t.value; t.blur(); kresli(); }
+  if (t.id === 'v-kdy') { P.vKdy = t.value; t.blur(); kresli(); }
   if (t.id === 'd-rozsah') P.detail.rozsah = t.value;
   if (t.id === 'del-kat') { P.detail.kat = t.value; kresliDeleni(); }
   if (t.id === 'del-pam') P.detail.pamatovat = t.checked;

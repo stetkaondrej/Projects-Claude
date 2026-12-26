@@ -52,6 +52,18 @@ Co nesedí nikam, skončí v Nezařazených.
 
 Co patří Rodině a co se řídí kartou, změníš v Nastavení tužkou u kategorie.
 
+## Vyhodnocení podle osob
+
+Nahoře ve Vyhodnocení jsou dvě volby: **pro koho** a **za jaké období** (celý rok,
+nebo jeden měsíc). Podle nich se přepočítá graf i kategorie pod ním.
+
+- **Všichni**: sloupce po měsících složené z osob a tabulka kategorie × osoba.
+- **Jedna osoba**: její měsíce, kategorie s průměrem a kam šlo nejvíc peněz.
+- **Měsíce podle osob**: tabulka se součtem za rok, měsíčním průměrem a podílem.
+
+Neúplný měsíc je vidět, ale do roku ani do průměru se nepočítá. V kódu to dělají
+funkce `podleOsob`, `tabulkaOsob`, `kategorieOsoby` a `tabulkaMesicu` v `app.js`.
+
 ## Jak se v aplikaci chodí tam a zpět
 
 Každá obrazovka má v adrese vlastní jméno za znakem `#`: `prehled`, `pohyby`,
