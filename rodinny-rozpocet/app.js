@@ -17,6 +17,10 @@ const P = {
   osoba: '',                                   /* Přehled jen pro jednu osobu */
   hledej: '', kat: '', os: '', kdo: '', kdy: '', klic: '', zobrazeno: 120, razeni: 'datum',
   hotove: [],                                  /* právě zařazení příjemci, ať hned nezmizí ze seznamu */
+  adresa: 'prehled',                           /* obrazovka v adrese za #, aby fungoval i krok zpět v telefonu */
+  seznam: 'pohyby',                            /* který seznam naposledy: pohyby, nebo nezarazene */
+  zpet: null,                                  /* { adresa, popis } pro tlačítko „Zpět na …“ */
+  pohledy: {},                                 /* opuštěné obrazovky: jejich filtry a kam byly posunuté */
   detail: null, cekaKresleni: false
 };
 let db = null, stazeni = null, stav = 'nacitam', upozorneni = '';
@@ -41,7 +45,7 @@ const plateb = n => mnoz(n, 'platba', 'platby', 'plateb');
 let casHlasky;
 function hlaska(text, zpet) {
   const h = $('#hlaska');
-  h.innerHTML = `<span>${esc(text)}</span>` + (zpet ? `<button data-a="zpet">${ikona('undo-2')}Zpět</button>` : '');
+  h.innerHTML = `<span>${esc(text)}</span>` + (zpet ? `<button data-a="zpet">${ikona('undo-2')}Vrátit</button>` : '');
   hlaska.zpet = zpet;
   h.hidden = false;
   clearTimeout(casHlasky);
@@ -56,7 +60,7 @@ for (const d of DOKUMENTY) { ceka[d] = []; fronta[d] = Promise.resolve(); }
 
 const slij = (cil, cast) => { for (const [k, v] of Object.entries(cast)) if (v === null) delete cil[k]; else cil[k] = { ...(cil[k] || {}), ...v }; };
 
-/* pro tlačítko Zpět: vrátí přesně to, co tam bylo předtím */
+/* pro tlačítko Vrátit: vrátí přesně to, co tam bylo předtím */
 const puvodni = (dok, k) => S[dok][k] ? { c: null, n: null, o: null, ...S[dok][k] } : null;
 
 /* cast = { klíč: {hodnoty} }, hodnota null znamená smazat */
@@ -150,7 +154,7 @@ function kresli() {
   P.cekaKresleni = false;
   const nez = D.klice ? new Set((D.nezarazene || []).map(r => r.klic)).size : 0;
   for (const nav of document.querySelectorAll('.zalozky')) {
-    nav.innerHTML = ZALOZKY.map(([id, n, i]) => `<a href="#${id}" ${P.zalozka === id ? 'aria-current="page"' : ''}>${ikona(i)}<span>${n}</span>${id === 'pohyby' && nez ? `<b class="odznak" title="K zařazení">${nez}</b>` : ''}</a>`).join('');
+    nav.innerHTML = ZALOZKY.map(([id, n, i]) => `<a href="#${id === 'pohyby' ? P.seznam : id}" ${P.zalozka === id ? 'aria-current="page"' : ''}>${ikona(i)}<span>${n}</span>${id === 'pohyby' && nez ? `<b class="odznak" title="K zařazení">${nez}</b>` : ''}</a>`).join('');
   }
   const [pas, obsah] = stav === 'ok' && D.tx.length ? ({ prehled, pohyby, vyhodnoceni, nastaveni }[P.zalozka])()
     : stav === 'ok' ? prazdno() : stav === 'bezdb' ? bezDb() : [`<p class="velky">Načítám data…</p>`, ''];
@@ -296,10 +300,11 @@ const katVolby = (vybrano, prvni) => (prvni ? `<option value="">${prvni}</option
 function pohyby() {
   const nez = new Set(D.nezarazene.map(r => r.klic)).size;
   const roky = [...new Set(D.uplne.map(m => m.slice(0, 4)))].reverse();
-  const pas = `<div class="nadpisradek"><h2 class="velky">Pohyby</h2>
-      <div class="prepinac"><button data-a="seznam-vse" aria-pressed="${P.kat !== 'nezarazeno'}">Všechny</button><button data-a="zaradit" aria-pressed="${P.kat === 'nezarazeno'}">K zařazení${nez ? ` (${nez})` : ''}</button></div></div>
+  const vNez = P.kat === 'nezarazeno' || !!P.klic && P.zpet?.adresa === 'nezarazene', prijemce = P.klic && D.klice[P.klic]?.[0].jmeno;
+  const pas = `<div class="nadpisradek"><h2 class="velky">${esc(prijemce || 'Pohyby')}</h2>
+      <div class="prepinac"><button data-a="seznam-vse" aria-pressed="${!vNez && !P.klic}">Všechny</button><button data-a="zaradit" aria-pressed="${vNez}">K zařazení${nez ? ` (${nez})` : ''}</button></div></div>
     <label class="hledani">${ikona('search')}<input id="hledej" type="search" placeholder="Obchod, zpráva, částka…" value="${esc(P.hledej)}" autocomplete="off" aria-label="Hledat v pohybech"></label>`;
-  const obsah = `<div class="filtry">
+  const obsah = `${P.zpet ? `<button class="zpatky" data-a="zpatky">${ikona('chevron-left')}Zpět na ${P.zpet.popis}</button>` : ''}<div class="filtry">
       <select id="f-kdy" aria-label="Období"><option value="">Celá historie</option>${volby([...roky.map(r => [r, 'Rok ' + r + ' (úplné měsíce)']), ...[...D.mesice].reverse().map(m => [m, nazevMesice(m)])], P.kdy)}</select>
       <select id="f-kat" aria-label="Kategorie">${katVolby(P.kat, 'Všechny kategorie')}</select>
       <select id="f-os" aria-label="Pro koho"><option value="">Pro kohokoli</option>${volby(Object.values(D.osoby).map(o => [o.id, 'Pro: ' + o.n]), P.os)}</select>
@@ -334,9 +339,8 @@ function kresliSeznam() {
     html += radekTx(r);
   }
   if (den) html += '</ul>';
-  const filtr = P.klic ? `<button class="cip" data-a="zrus-klic">${esc(D.klice[P.klic]?.[0].jmeno || '')}${ikona('x')}</button>` : '';
   const delit = P.klic && D.klice[P.klic]?.length > 1 ? `<button class="vedlejsi delit" data-a="rozdelit" data-v="${esc(P.klic)}">${ikona('list')}Rozdělit po platbách</button>` : '';
-  el.innerHTML = `<p class="souhrn">${filtr}<span>${casti}</span></p>${delit}${html || '<p class="tlumene">Tomuto výběru neodpovídá žádná platba.</p>'}`
+  el.innerHTML = `<p class="souhrn"><span>${casti}</span></p>${delit}${html || '<p class="tlumene">Tomuto výběru neodpovídá žádná platba.</p>'}`
     + (tx.length > uk.length ? `<button class="vedlejsi siroke" data-a="dalsi">Zobrazit dalších ${Math.min(200, tx.length - uk.length)}</button>` : '');
 }
 
@@ -735,8 +739,8 @@ function kresliDeleni() {
       ${volbyOsob(p.os || (samo.length === 1 ? samo[0] : ''), 'del-osoba')}
       ${pam ? `<label class="zapamatuj"><input type="checkbox" id="del-pam" ${pamatovat ? 'checked' : ''}><span>Příště zařadit stejně: ${esc(pam.text)}</span></label>` : ''}
       <button class="hlavni" data-a="del-uloz" ${p.kat || p.os ? '' : 'disabled'}>Přiřadit</button>`
-    : `${p.hotovo ? `<p class="vybrano"><b>${ikona('check')}${esc(p.hotovo.text)}</b></p><button class="vedlejsi" data-a="del-zpet">${ikona('undo-2')}Zpět</button>` : '<p class="vybrano">Klepni na platby, které patří k sobě.</p>'}
-      ${nez.length ? '' : '<button class="hlavni" data-a="zavri">Hotovo</button>'}`;
+    : `${p.hotovo ? `<p class="vybrano"><b>${ikona('check')}${esc(p.hotovo.text)}</b></p><button class="vedlejsi" data-a="del-zpet">${ikona('undo-2')}Vrátit změnu</button>` : '<p class="vybrano">Klepni na platby, které patří k sobě.</p>'}
+      <button class="${nez.length ? 'vedlejsi' : 'hlavni'}" data-a="zavri">${ikona('chevron-left')}Zpět na ${P.klic ? 'platby' : popisPohledu()}</button>`;
 
   okno.innerHTML = `<div class="hlavicka"><div><p>${esc(vse[0]?.jmeno || '')}</p><small>${nez.length ? `Zbývá zařadit ${nez.length} z ${plateb(vse.length)}` : `Všechno zařazené, ${plateb(vse.length)}`}</small></div><button class="ikonove" data-a="zavri" aria-label="Zavřít">${ikona('x')}</button></div>
     <div class="telo"><div class="cipy" role="group" aria-label="Rychlý výběr">${cipy.map(([n, r], i) => `<button class="cip" data-a="del-skupina" data-v="${i}" aria-pressed="${r.every(x => p.vyb.includes(x.id))}">${esc(n)} (${r.length})</button>`).join('')}</div>
@@ -793,23 +797,65 @@ function zeptejSe(text, tlacitko, co) {
 }
 
 /* ---------- 8. Klepnutí a psaní ---------- */
-function jdi(zalozka) { if (location.hash === '#' + zalozka) { P.zalozka = zalozka; kresli(); } else location.hash = zalozka; scrollTo(0, 0); }
-const naPohyby = f => { Object.assign(P, { hledej: '', kat: '', os: '', kdo: '', kdy: '', klic: '', razeni: 'datum', zobrazeno: 120, hotove: [] }, f); jdi('pohyby'); };
+/* Každá obrazovka má svou adresu za #. Záložka Pohyby má tři: všechny platby, nezařazené a platby jednoho příjemce.
+   Do adresy nepatří nic soukromého, který příjemce to je, si pamatuje jen P. */
+const POD_POHYBY = ['pohyby', 'nezarazene', 'prijemce'];
+const bezFiltru = () => ({ hledej: '', kat: '', os: '', kdo: '', kdy: '', klic: '', razeni: 'datum', zobrazeno: 120, hotove: [], zpet: null });
+const popisPohledu = () => P.zalozka !== 'pohyby' ? { prehled: 'přehled', vyhodnoceni: 'vyhodnocení', nastaveni: 'nastavení' }[P.zalozka] : P.kat === 'nezarazeno' ? 'nezařazené' : 'pohyby';
+
+/* než se odejde jinam, zapamatuje si filtry a posunutí */
+function uschovejPohled() {
+  const filtry = P.zalozka === 'pohyby' ? Object.fromEntries(Object.keys(bezFiltru()).map(k => [k, P[k]])) : {};
+  P.pohledy[P.adresa] = { filtry, y: scrollY };
+}
+function nastavAdresu(a) {
+  P.adresa = a; P.zalozka = POD_POHYBY.includes(a) ? 'pohyby' : a;
+  if (a === 'pohyby' || a === 'nezarazene') P.seznam = a;
+}
+function vykresliPohled(y) { document.activeElement?.blur(); kresli(); scrollTo(0, y); }
+
+/* cesta dál: nová obrazovka od začátku */
+function jdi(a, filtry) {
+  if (okno.open) okno.close();
+  uschovejPohled();
+  if (filtry) Object.assign(P, bezFiltru(), filtry);
+  nastavAdresu(a);
+  if (location.hash !== '#' + a) location.hash = a;
+  vykresliPohled(0);
+}
+/* cesta zpět nebo klepnutí na záložku: obrazovka, jak byla opuštěná */
+function obnovPohled(a) {
+  const u = P.pohledy[a];
+  if (a === 'prijemce' && !u?.filtry.klic) { a = 'pohyby'; location.replace('#' + a); }   /* po novém otevření stránky už se neví, který příjemce to byl */
+  if (POD_POHYBY.includes(a)) Object.assign(P, bezFiltru(), a === 'nezarazene' ? { kat: 'nezarazeno' } : {}, P.pohledy[a]?.filtry);
+  nastavAdresu(a);
+  vykresliPohled(P.pohledy[a]?.y || 0);
+}
+const naPohyby = f => jdi(f.klic ? 'prijemce' : f.kat === 'nezarazeno' ? 'nezarazene' : 'pohyby', f);
+/* rozkliknutí podrobností: navíc tlačítko zpět tam, odkud se přišlo */
+const naPodrobnosti = f => naPohyby({ ...f, zpet: { adresa: P.adresa, popis: popisPohledu() } });
+let navrat = '';
+function zpatky() {
+  if (!P.zpet) return;
+  const odkud = P.adresa; navrat = P.zpet.adresa;
+  history.back();
+  setTimeout(() => { if (navrat && P.adresa === odkud) location.hash = navrat; }, 400);   /* kdyby krok zpět nešel */
+}
 
 const AKCE = {
   mesic: v => { P.obdobi = v; P.zvoleno = true; kresli(); },
   posun: v => { if (v) { P.obdobi = v; P.zvoleno = true; kresli(); } },
   rezim: v => { P.zvoleno = true; P.obdobi = v === 'rok' ? (D.uplne.at(-1) || P.obdobi).slice(0, 4) : P.obdobi.length === 4 ? D.uplne.filter(m => m.startsWith(P.obdobi)).at(-1) || D.mesice.at(-1) : P.obdobi; kresli(); },
   'mesic-detail': v => { P.obdobi = v; P.zvoleno = true; jdi('prehled'); },
-  kategorie: v => naPohyby({ kat: v, kdy: P.obdobi, os: P.osoba }),
-  zvlast: v => naPohyby({ kat: v }),
-  bunka: (v, b) => naPohyby({ kat: v, kdy: b.dataset.m || P.rok, os: b.dataset.o || '' }),
+  kategorie: v => naPodrobnosti({ kat: v, kdy: P.obdobi, os: P.osoba }),
+  zvlast: v => naPodrobnosti({ kat: v }),
+  bunka: (v, b) => naPodrobnosti({ kat: v, kdy: b.dataset.m || P.rok, os: b.dataset.o || '' }),
   osoba: v => { P.osoba = v; kresli(); },
-  klic: v => naPohyby({ klic: v }),
-  'klic-rok': v => naPohyby({ klic: v, kdy: P.rok }),
-  'kdo-rok': v => naPohyby({ kdo: v, kdy: P.rok }),
-  'zrus-klic': () => { P.klic = ''; kresliSeznam(); },
-  zaradit: () => { if (okno.open) okno.close(); naPohyby({ kat: 'nezarazeno' }); },
+  klic: v => naPodrobnosti({ klic: v }),
+  'klic-rok': v => naPodrobnosti({ klic: v, kdy: P.rok }),
+  'kdo-rok': v => naPodrobnosti({ kdo: v, kdy: P.rok }),
+  zpatky,
+  zaradit: () => { naPohyby({ kat: 'nezarazeno' }); },
   'seznam-vse': () => naPohyby({}),
   dalsi: () => { P.zobrazeno += 200; kresliSeznam(); },
   detail: v => otevriDetail(v),
@@ -860,7 +906,8 @@ const AKCE = {
 };
 
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-a]');
+  const b = e.target.closest('[data-a]'), z = e.target.closest('.zalozky a');
+  if (z && z.hash.slice(1) === P.adresa) { e.preventDefault(); scrollTo(0, 0); }   /* už otevřená záložka: nahoru */
   if (b && !b.disabled) AKCE[b.dataset.a](b.dataset.v, b);
   else if (e.target === okno) okno.close();
 });
@@ -907,14 +954,23 @@ document.addEventListener('focusin', ukazTip);
 document.addEventListener('scroll', () => { tip.hidden = true; }, true);
 
 /* ---------- 9. Start ---------- */
-const zAdresy = () => { const z = location.hash.slice(1); P.zalozka = ZALOZKY.some(x => x[0] === z) ? z : 'prehled'; };
-addEventListener('hashchange', () => { zAdresy(); if (document.activeElement) document.activeElement.blur(); kresli(); });
+const zAdresy = () => { const a = location.hash.slice(1); return POD_POHYBY.includes(a) || ZALOZKY.some(x => x[0] === a) ? a : 'prehled'; };
+try { history.scrollRestoration = 'manual'; } catch {}   /* posunutí si řeší uschovejPohled */
+addEventListener('hashchange', () => {
+  const a = zAdresy(), cil = navrat;
+  navrat = '';
+  if (a === P.adresa) return;
+  if (okno.open) { okno.close(); location.hash = P.adresa; return; }   /* krok zpět nejdřív zavře otevřené okno */
+  if (cil && a !== cil) { location.hash = cil; return; }               /* předchozí obrazovka byla jiná, než slibuje tlačítko */
+  uschovejPohled();
+  obnovPohled(a);
+});
 
 function start(ulozeno) {
   const { detail, ...zbytek } = ulozeno || {};
   Object.assign(P, zbytek, { detail: null, cekaKresleni: false });
-  if (location.hash || !zbytek.zalozka) zAdresy();
-  prepocti(); kresli();
+  prepocti();
+  if (location.hash && zAdresy() !== P.adresa) obnovPohled(zAdresy()); else kresli();
   pripoj().then(() => { if (detail && detail.druh === 'tx') { const cekej = setInterval(() => { if (D.podleId[detail.id]) { clearInterval(cekej); otevriDetail(detail.id, detail); } }, 300); setTimeout(() => clearInterval(cekej), 8000); } });
 }
 const hot = window.claude && window.claude.hot;

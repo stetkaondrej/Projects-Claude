@@ -52,6 +52,15 @@ Co nesedí nikam, skončí v Nezařazených.
 
 Co patří Rodině a co se řídí kartou, změníš v Nastavení tužkou u kategorie.
 
+## Jak se v aplikaci chodí tam a zpět
+
+Každá obrazovka má v adrese vlastní jméno za znakem `#`: `prehled`, `pohyby`,
+`nezarazene`, `prijemce`, `vyhodnoceni`, `nastaveni`. Díky tomu funguje krok zpět
+v prohlížeči i přejetím prstu. Když něco rozklikneš, ukáže se nahoře tlačítko
+**Zpět na …** a seznam se otevře na stejném místě, kde jsi skončil(a).
+
+V kódu to dělají funkce `jdi` (cesta dál) a `obnovPohled` (cesta zpět) v `app.js`.
+
 ## Ručně přidané platby
 
 Tlačítkem **+** přidáš platbu hned, jak ji zaplatíš. Přehled pak ukazuje, kolik
