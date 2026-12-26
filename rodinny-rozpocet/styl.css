@@ -4,7 +4,8 @@
    ========================================================================== */
 :root {
   color-scheme: light dark;
-  --okraj: max(2.6vw, 12px);
+  --vyrez: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));   /* výřez displeje, když je telefon na šířku */
+  --okraj: max(2.6vw, 12px, var(--vyrez));
   /* pozadí stránky: základ a čtyři barevná světla, která prosvítají sklem */
   --bg: light-dark(#dbe9fb, #07111f);
   --svetlo1: light-dark(#8fc1ff, #2262e6);
@@ -84,7 +85,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 h2 { font-size: 21px; line-height: 1.2; font-weight: 700; margin: 0 0 14px; }
 h3 { font-size: 15px; font-weight: 600; color: var(--ink2); margin: 22px 0 6px; }
 small { font-size: 14px; color: var(--ink2); }
-button, input, select { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; } select { text-overflow: ellipsis; }
 button { background: none; border: 0; padding: 0; cursor: pointer; text-align: start; }
 button:disabled { cursor: default; opacity: .4; }
 :focus-visible { outline: 3px solid var(--odkaz); outline-offset: 2px; }
@@ -111,16 +112,29 @@ h1 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; margin: 0; margi
 .prepinac button { min-height: 38px; padding: 0 16px; border-radius: 19px; font-weight: 600; color: var(--napasu); white-space: nowrap; }
 .prepinac button[aria-pressed=true] { background: linear-gradient(#fff, #e9f0ff); color: #14255c; box-shadow: 0 2px 6px #00103a59; }
 .hrdina { display: grid; gap: 28px; }
+/* graf vedle čísel jen tam, kde je na obojí místo i s větším písmem */
+#pas { container-type: inline-size; }
+@container (min-width: 49em) { .hrdina { grid-template-columns: max(28em, 40%) minmax(0, 1fr); gap: 5vw; align-items: end; } }
+.hrdina > :first-child { container-type: inline-size; }
 .popis { margin: 0; color: #fff; }
 .castka { font-size: clamp(34px, 10.5vw, 72px); font-weight: 800; line-height: 1.02; letter-spacing: -.03em; margin: 2px 0 18px; white-space: nowrap; }
-.pas dl { display: flex; flex-wrap: wrap; gap: 14px 32px; margin: 0; }
+/* popis vlevo, částka vpravo: rozložení nezávisí na tom, jak je částka dlouhá, takže se mezi měsíci nic neposouvá.
+   Kde je dost místa, jsou z řádků tři stejně široké sloupce. */
+.pas dl { margin: 0; }
+.pas dl > div { display: flex; align-items: center; justify-content: space-between; gap: 4px 14px; padding: 7px 0; border-top: 1px solid #ffffff33; }
+.pas dl > div > dd { flex: none; max-width: 66%; text-align: end; }
+@container (max-width: 14em) { .castka { font-size: 8.4vw; } }
 .pas dt { font-size: 14px; color: var(--napasu); }
 .pas dd { margin: 0; font-size: 20px; font-weight: 700; white-space: nowrap; }
 .minus { color: var(--chyba); } .bilance { white-space: nowrap; }
 .pas .bilance { display: inline-block; background: #fff; border-radius: 8px; padding: 1px 9px; } /* na modré by zelená a červená nešly přečíst */
 .pas .bilance.plus { color: #0b7a4b; } .pas .bilance.minus { color: #b3261e; }
 .pas .velky .bilance { border-radius: 12px; padding: 2px 12px 4px; margin-top: 4px; }
-.pas dd small { display: block; color: var(--napasu); font-weight: 400; margin-top: 2px; }
+.pas dd small { display: block; color: var(--napasu); font-weight: 400; margin-top: 2px; white-space: normal; line-height: 1.3; }
+@container (min-width: 34em) {
+  .pas dl { display: grid; grid-template-columns: repeat(3, minmax(0, 14em)); gap: 14px 24px; }
+  .pas dl > div { display: block; padding: 0; border: 0; } .pas dl > div > dd { max-width: none; text-align: start; }
+}
 .nadpisradek { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; margin-bottom: 14px; }
 .nadpisradek .velky { max-width: 22ch; }
 #pas select { background: var(--pas2); color: #fff; border: 1px solid #ffffff3d; border-radius: 14px; height: 44px; padding: 0 12px; }
@@ -133,7 +147,10 @@ h1 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; margin: 0; margi
 .sloupce [aria-pressed=true] i { background: linear-gradient(#ffe48f, var(--akcent)); }
 .sloupce .neuplny i { background: repeating-linear-gradient(135deg, #ffffff73 0 3px, transparent 3px 7px); }
 .sloupce .neuplny[aria-pressed=true] i { background: repeating-linear-gradient(135deg, var(--akcent) 0 3px, transparent 3px 7px); }
-.kratky { display: none; }
+/* zkratky měsíců se ukážou, jen když se vejdou vedle sebe; jinak čísla. Počítá se i s větším písmem v telefonu */
+.graf, .osa { container-type: inline-size; }
+.dlouhy { display: none; }
+@container (min-width: 31em) { .dlouhy { display: inline; } .kratky { display: none; } }
 .sloupce span { font-size: 13px; line-height: 24px; color: var(--napasu); }
 .sloupce [aria-pressed=true] span { color: #fff; font-weight: 700; }
 .sloupce em { position: absolute; inset-inline: 0; bottom: calc(24px + (100% - 30px) * var(--prumer)); border-top: 1px dashed #ffffffb3; pointer-events: none; }
@@ -149,15 +166,18 @@ h1 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; margin: 0; margi
 .nahratHlava .ik { width: 18px; height: 18px; } .nahratHlava i { font-style: normal; }
 
 /* tlačítko + : na telefonu vpravo dole u palce, na počítači v horním pásu */
-.pridat { position: fixed; z-index: 6; right: 18px; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; border-radius: 50%; background: linear-gradient(150deg, #ffeaa3, var(--akcent) 45%, #ffc02e); color: #251c00; display: grid; place-items: center; box-shadow: inset 0 1px 1px #fffc, 0 8px 22px #0006; }
+.pridat { position: fixed; z-index: 6; right: max(18px, var(--vyrez)); bottom: calc(92px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; border-radius: 50%; background: linear-gradient(150deg, #ffeaa3, var(--akcent) 45%, #ffc02e); color: #251c00; display: grid; place-items: center; box-shadow: inset 0 1px 1px #fffc, 0 8px 22px #0006; }
 .pridat .ik { width: 28px; height: 28px; stroke-width: 2.5; } .pridat span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* ---------- nabídka ---------- */
 .zalozky a { color: inherit; text-decoration: none; position: relative; display: flex; align-items: center; }
 .odznak { background: var(--akcent); color: #251c00; font-size: 13px; line-height: 20px; min-width: 20px; padding: 0 6px; border-radius: 10px; text-align: center; font-weight: 700; }
 .horni { display: none; }
-.dolni { position: fixed; z-index: 5; inset: auto 10px calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: space-between; padding: 5px; background: var(--plove); border-radius: 30px; }
+.dolni { position: fixed; z-index: 5; inset: auto max(10px, var(--vyrez)) calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: space-between; padding: 5px; background: var(--plove); border-radius: 30px; }
 .dolni a { flex: 1 1 auto; padding: 0 2px; flex-direction: column; justify-content: center; gap: 2px; height: 58px; font-size: 11px; color: var(--ink2); border-radius: 25px; white-space: nowrap; }
+/* s hodně zvětšeným písmem se vedle sebe vejde jen název otevřené záložky */
+.dolni { container-type: inline-size; }
+@container (max-width: 15.8em) { .dolni a:not([aria-current]) > span:not(.odznak) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .dolni a[aria-current] { color: var(--odkaz); font-weight: 700; background: light-dark(#ffffffd9, #ffffff1c); box-shadow: inset 0 1px 0 var(--lesk); }
 .dolni .odznak { position: absolute; top: 3px; left: calc(50% + 6px); }
 
@@ -190,7 +210,7 @@ section { margin-bottom: 14px; } .filtry { margin-bottom: 14px; }
 .kolik { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: end; }
 .plus { color: var(--plus); }
 .vpravo { text-align: end; }
-.r2 small { overflow-wrap: anywhere; } .r2 .vpravo { margin-inline-start: auto; white-space: nowrap; }
+.r2 small { overflow-wrap: anywhere; } .r2 .vpravo { margin-inline-start: auto; }
 .drah { position: relative; height: 8px; margin: 5px 0 3px; background: var(--plocha); border-radius: 4px; }
 .drah i { display: block; height: 100%; background: var(--c, var(--g-domov)); border-radius: 0 4px 4px 0; }
 .drah u { position: absolute; top: -3px; height: 14px; width: 2px; background: var(--ink); }
@@ -230,8 +250,8 @@ main .ukol { background: radial-gradient(18em 8em at 90% -20%, #ffffffb3, transp
 
 /* ---------- pohyby ---------- */
 main select, main input:not([type=file]), dialog select, dialog input:not([type=checkbox], [type=radio]) { height: 46px; border: 1px solid var(--linka); border-radius: 14px; background: var(--pole); padding: 0 12px; font-size: 16px; }
-.filtry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.filtry select { width: 100%; }
+.filtry { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(6.9em, 40%), 1fr)); gap: 8px; }
+.filtry select { width: 100%; padding: 0 4px 0 9px; }
 .souhrn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; max-width: none; color: var(--ink2); }
 .cip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 18px; background: var(--plocha); color: var(--ink); font-weight: 600; }
 .cip .ik { width: 16px; height: 16px; }
@@ -289,7 +309,7 @@ details { margin-top: 12px; } summary { cursor: pointer; font-weight: 600; min-h
 summary::before { content: '›'; font-size: 22px; line-height: 1; margin-inline-end: 10px; } [open] > summary::before { transform: rotate(90deg); }
 .radky li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--linka); }
 .radky li > span:not(.znak), .radky label { flex: 1 1 6em; display: grid; }
-.radky b { font-weight: 600; } .radky input:not(.soubory) { width: 116px; } .radky select { width: 132px; }
+.radky b { font-weight: 600; } .radky input:not(.soubory) { width: 7.25em; } .radky select { width: 8.6em; }
 
 /* ---------- okno s detailem ---------- */
 dialog { padding: 0; background: var(--okno); color: var(--ink); width: 100%; max-width: 100%; max-height: 92dvh; margin: auto 0 0; border-radius: 30px 30px 0 0; border-width: 1px 0 0; }
@@ -354,19 +374,19 @@ dialog::backdrop { background: light-dark(#17305c57, #02060e8c); }
 .mandKat [role=checkbox] { flex: 1; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 1px 12px; align-items: center; min-height: 56px; padding: 9px 0; } .mandKat [role=checkbox] > .ctverec { grid-row: 1 / span 2; } .mandKat [role=checkbox] > :not(.ctverec) { grid-column: 2; } .mandKat li .kolik { font-weight: 500; } .mandKat .r1 .nazev { flex-basis: 5em; }
 .rozbal .ik { transition: transform .15s; } .rozbal[aria-expanded=true] .ik { transform: rotate(90deg); }
 #hlaska { position: fixed; z-index: 9; left: 50%; translate: -50%; bottom: calc(162px + env(safe-area-inset-bottom, 0px)); width: max-content; max-width: calc(100vw - 32px); background: #0c1830e0; border-color: #ffffff33; --lesk: #ffffff40; color: #fff; padding: 6px 8px 6px 18px; min-height: 50px; border-radius: 25px; display: flex; align-items: center; gap: 14px; }
-#hlaska button { display: inline-flex; gap: 6px; align-items: center; min-height: 40px; padding: 0 10px; font-weight: 700; color: var(--akcent); }
+#hlaska span { flex: 0 1 auto; line-height: 1.35; padding-block: 5px; overflow-wrap: anywhere; }
+#hlaska button { flex: none; white-space: nowrap; display: inline-flex; gap: 6px; align-items: center; min-height: 40px; padding: 0 10px; font-weight: 700; color: var(--akcent); }
 #tip { position: fixed; z-index: 10; pointer-events: none; white-space: pre-line; background: #0c1830e6; border-color: #ffffff33; --lesk: #ffffff40; color: #fff; font-size: 14px; line-height: 1.4; padding: 8px 14px; border-radius: 14px; max-width: 260px; }
 
 @media (min-width: 640px) {
   .filtry { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .proKoho { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+  .proKoho { grid-template-columns: repeat(auto-fit, minmax(7.8em, 1fr)); }
   .inbox li { grid-template-columns: minmax(0, 1fr) 320px; align-items: center; }
   .volby { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   dialog { width: min(680px, 92vw); margin: auto; border-radius: 30px; border-width: 1px; }
   main section, .filtry, #seznam { padding: 24px; } #pas { padding: 26px 28px 28px; }
 }
 @media (min-width: 760px) {
-  .hrdina { grid-template-columns: auto minmax(0, 1fr); gap: 5vw; align-items: end; }
   .sloupce { height: 210px; }
   .sloupcove { display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; }
   .sloupcove li:nth-child(2) { border-top: 0; }
@@ -400,9 +420,14 @@ dialog::backdrop { background: light-dark(#17305c57, #02060e8c); }
   .tabMesice .name { padding: 0; min-width: 0; } .tabMesice tfoot .name span { position: absolute; clip-path: inset(50%); }
   .tabMesice .popisSouctu { display: table-row; } .tabMesice .popisSouctu + tr :is(th, td) { height: 26px; border: 0; } .tabMesice .popisSouctu th { height: 30px; vertical-align: bottom; }
 }
+/* telefon na šířku: posouvá se celé okno, tlačítka drží dole v jednom řádku */
+@media (max-height: 540px) {
+  dialog { max-height: 100dvh; overflow-y: auto; } dialog[open] { display: block; } .telo { overflow: visible; }
+  .pata { position: sticky; bottom: 0; z-index: 1; padding-block: 8px calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--pevna); }
+  .lista { display: flex; } .lista > * { flex: 1 1 auto; width: auto; } .deleniPata { display: grid; position: static; }
+}
 @media (max-width: 520px) {
   .nahratHlava i { display: none; } .hlava { gap: 10px; }
-  .dlouhy { display: none; } .kratky { display: inline; }
   .limity li { display: grid; grid-template-columns: 40px minmax(0, 1fr) 44px; gap: 6px 12px; }
   .limity .znak { align-self: start; } .limity input:not(.soubory) { grid-column: 2; grid-row: 2; width: 100%; } .limity .ikonove { grid-column: 3; grid-row: 1; }
   .rozsah { flex-basis: 100%; } .rozsah + .hlavni { flex: 1; }

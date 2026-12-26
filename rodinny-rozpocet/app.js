@@ -48,6 +48,9 @@ const plateb = n => mnoz(n, 'platba', 'platby', 'plateb');
 const ctverec = stav => `<span class="ctverec">${stav === true ? ikona('check') : stav ? '<i></i>' : ''}</span>`;
 const volbaMand = (akce, stav, popis, v = '') => `<button class="mandVolba" role="checkbox" aria-checked="${stav}" data-a="${akce}" data-v="${esc(v)}">${ctverec(stav)}<span><b>Mandatorní výdaj</b><small>${popis}</small></span></button>`;
 
+/* na telefonu na šířku se posouvá celé okno, jinak jen jeho obsah */
+const oknoNahoru = () => { okno.scrollTop = 0; okno.querySelector('.telo').scrollTop = 0; };
+
 let casHlasky;
 function hlaska(text, zpet) {
   const h = $('#hlaska');
@@ -314,11 +317,11 @@ function pohyby() {
       <div class="prepinac"><button data-a="seznam-vse" aria-pressed="${!vNez && !P.klic}">Všechny</button><button data-a="zaradit" aria-pressed="${vNez}">K zařazení${nez ? ` (${nez})` : ''}</button></div></div>
     <label class="hledani">${ikona('search')}<input id="hledej" type="search" placeholder="Obchod, zpráva, částka…" value="${esc(P.hledej)}" autocomplete="off" aria-label="Hledat v pohybech"></label>`;
   const obsah = `${P.zpet ? `<button class="zpatky" data-a="zpatky">${ikona('chevron-left')}Zpět na ${P.zpet.popis}</button>` : ''}<div class="filtry">
-      <select id="f-kdy" aria-label="Období"><option value="">Celá historie</option>${volby([...roky.map(r => [r, 'Rok ' + r + ' (úplné měsíce)']), ...[...D.mesice].reverse().map(m => [m, nazevMesice(m)])], P.kdy)}</select>
-      <select id="f-kat" aria-label="Kategorie">${katVolby(P.kat, 'Všechny kategorie')}</select>
-      <select id="f-os" aria-label="Pro koho"><option value="">Pro kohokoli</option>${volby(Object.values(D.osoby).map(o => [o.id, 'Pro: ' + o.n]), P.os)}</select>
-      <select id="f-kdo" aria-label="Kdo platil"><option value="">Platil kdokoli</option>${volby([...new Set(D.tx.map(r => r.kdo))].sort().map(k => [k, 'Platil: ' + k]), P.kdo)}</select>
-      <select id="f-mand" aria-label="Mandatorní výdaje">${volby([['', 'Všechny platby'], ['a', 'Mandatorní'], ['n', 'Ostatní výdaje']], P.mand)}</select>
+      <select id="f-kdy" aria-label="Období"><option value="">Období</option>${volby([...roky.map(r => [r, 'Rok ' + r + ' (úplné měsíce)']), ...[...D.mesice].reverse().map(m => [m, nazevMesice(m)])], P.kdy)}</select>
+      <select id="f-kat" aria-label="Kategorie">${katVolby(P.kat, 'Kategorie')}</select>
+      <select id="f-os" aria-label="Pro koho"><option value="">Pro koho</option>${volby(Object.values(D.osoby).map(o => [o.id, 'Pro: ' + o.n]), P.os)}</select>
+      <select id="f-kdo" aria-label="Kdo platil"><option value="">Kdo platil</option>${volby([...new Set(D.tx.map(r => r.kdo))].sort().map(k => [k, 'Platil: ' + k]), P.kdo)}</select>
+      <select id="f-mand" aria-label="Mandatorní výdaje">${volby([['', 'Druh výdaje'], ['a', 'Mandatorní'], ['n', 'Ostatní výdaje']], P.mand)}</select>
       <select id="f-raz" aria-label="Řazení">${volby([['datum', 'Podle data'], ['castka', 'Podle částky']], P.razeni)}</select>
     </div><div id="seznam"></div>`;
   return [pas, obsah];
@@ -639,7 +642,7 @@ function otevriVyberMand() {
     <div class="telo"><input id="m-hledej" class="siroke" type="search" placeholder="Hledat příjemce nebo kategorii" autocomplete="off" aria-label="Hledat příjemce nebo kategorii"><div id="m-seznam"></div></div><div class="pata lista" id="m-pata"></div>`;
   kresliVyberMand();
   if (!okno.open) okno.showModal();
-  okno.querySelector('.telo').scrollTop = 0;
+  oknoNahoru();
 }
 
 function kresliVyberMand() {
@@ -820,7 +823,7 @@ function otevriDetail(id, rozepsano) {
       ['jedna', 'jen tuhle platbu']], p.rozsah)}</select></label>
       <button class="hlavni" data-a="uloz-detail">Uložit</button></div>`;
   if (!okno.open) okno.showModal();
-  okno.querySelector('.telo').scrollTop = 0;
+  oknoNahoru();
 }
 
 /* v detailu platby: je to mandatorní výdaj? Dokud to uživatel nezmění, řídí se kategorií */
@@ -1009,7 +1012,7 @@ function kresliDeleni() {
   okno.innerHTML = `<div class="hlavicka"><div><p>${esc(vsechny[0]?.jmeno || '')}</p><small>${nez.length ? `Zbývá zařadit ${nez.length} z ${plateb(vsechny.length)}` : `Všechno zařazené, ${plateb(vsechny.length)}`}</small></div><button class="ikonove" data-a="zavri" aria-label="Zavřít">${ikona('x')}</button></div>
     <div class="telo"><div class="cipy" role="group" aria-label="Rychlý výběr">${cipy.map(([n, r], i) => `<button class="cip" data-a="del-skupina" data-v="${i}" aria-pressed="${r.every(x => p.vyb.includes(x.id))}">${esc(n)} (${r.length})</button>`).join('')}</div>
       ${cast('Nezařazené', nez)}${cast('Zařazené', zar)}${cast('Rozdělené na části', roz, radekRoz)}</div>
-    <div class="pata lista">${pata}</div>`;
+    <div class="pata lista deleniPata">${pata}</div>`;
   okno.querySelector('.telo').scrollTop = posun;
   if (mel) (mel.id ? $('#' + mel.id) : mel.a ? [...okno.querySelectorAll(`[data-a="${mel.a}"]`)].find(x => x.dataset.v === mel.v) : null)?.focus({ preventScroll: true });
 }
@@ -1050,7 +1053,7 @@ function otevriCasti(id) {
     casti: ulozene.length ? ulozene.map(x => ({ castka: doPole(x.a), kat: D.kat[x.c] ? x.c : zaklad.kat, os: D.osoby[x.o] ? x.o : zaklad.os, osVybrana: true, m: x.m || '' })) : [{ castka: '', ...zaklad }] };
   kresliCasti();
   if (!okno.open) okno.showModal();
-  okno.querySelector('.telo').scrollTop = 0;
+  oknoNahoru();
   if (!ulozene.length) $('#cast-0').focus();
 }
 
@@ -1305,7 +1308,8 @@ const ukazTip = e => {
   tip.textContent = el.dataset.tip; tip.hidden = false;
   const r = el.getBoundingClientRect(), s = tip.getBoundingClientRect();
   tip.style.left = Math.max(8, Math.min(innerWidth - s.width - 8, r.left + r.width / 2 - s.width / 2)) + 'px';
-  tip.style.top = (r.top - s.height - 8 > 0 ? r.top - s.height - 8 : r.bottom + 8) + 'px';
+  const nad = r.top - s.height - 8, pod = r.bottom + 8;
+  tip.style.top = (nad > 0 ? nad : Math.max(8, Math.min(innerHeight - s.height - 8, pod))) + 'px';
 };
 document.addEventListener('pointerover', ukazTip);
 document.addEventListener('focusin', ukazTip);
