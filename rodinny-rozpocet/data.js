@@ -10,13 +10,13 @@ const S = {
   pravidla: {},      /* klíč příjemce -> { c: kategorie, n: název, o: osoba, m: mandatorní 'a' nebo 'n' } */
   zmeny: {},         /* id jednoho pohybu -> { c, n, o, m, cast: [{ a: částka, c, o, m }] } */
   karty: {},         /* poslední 4 čísla karty -> { o: osoba }            */
-  rucni: {},         /* ručně přidané platby: id -> { d, a, n, c, o, h: hotově, sp: id platby z výpisu } */
+  rucni: {},         /* ručně přidané platby: id -> { d, a, n, c, o, h: hotově, v: id výběru hotovosti, sp: id platby z výpisu } */
   osoby: {}          /* štítky "pro koho": id -> { n: jméno }             */
 };
 
 /* D = to, co se z toho spočítá */
 /* platby = jak je poslala banka, tx = totéž, ale rozdělené platby jsou v něm po částech (z toho se počítají součty) */
-const D = { kat: {}, osoby: {}, podobne: {}, platby: [], tx: [], mesice: [], uplne: [], mes: {}, prumer: {}, klice: {} };
+const D = { kat: {}, osoby: {}, podobne: {}, platby: [], tx: [], mesice: [], uplne: [], mes: {}, prumer: {}, klice: {}, vybery: {} };
 
 const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 const nadpis = s => /[a-zá-ž]/.test(s) ? s : s.toLowerCase().replace(/(^|[\s.*\-/(])([a-zá-ž])/g, (_, a, b) => a + b.toUpperCase());
@@ -257,22 +257,48 @@ function mimoRozpocet(tx) {
   for (const r of tx) {
     if (!zvlast(D.kat[r.kat])) continue;
     const e = m[r.kat] ??= { zaplaceno: 0, vraceno: 0, n: 0 };
-    if (r.a < 0) e.zaplaceno -= r.a; else e.vraceno += r.a;
+    if (r.a < 0) e.zaplaceno -= r.u; else e.vraceno += r.a;
     e.n++;
   }
   return m;
 }
 
-/* Výběr z bankomatu je výdaj. Když pak napíšeš, za co se hotovost utratila, o tolik se
-   výběr ve stejném měsíci sníží, jinak by se stejné peníze počítaly dvakrát. */
+/* ---------- Výběr hotovosti a výdaje, které se z něj zaplatily ----------
+   Výběr z bankomatu je výdaj, u kterého výpis neříká, za co. Když k němu přiřadíš zapsaný hotovostní
+   výdaj, výběr se o jeho částku sníží, takže se stejné peníze nepočítají dvakrát.
+   D.vybery: id výběru -> { r: výběr, vydaje, prirazeno, volne: kolik šlo přiřadit, zbyva } */
+const JINA_HOTOVOST = 'x';   /* výdaj v hotovosti, která není z žádného výběru */
+const jeVyber = r => r.a < 0 && !r.hotove && (r.t.t === 'hotovost' || (r.zakladKat || r.kat) === 'hotovost');
+const naHalere = n => Math.round(n * 100) / 100;
+/* ručně zapsaný výběr se po nahrání výpisu schová za ten z banky a výdaje přejdou s ním */
+const cilVyberu = v => D.vybery[v] ? v : D.vybery[S.rucni[v]?.sp] ? S.rucni[v].sp : v;
+
 function rozepisHotovost() {
-  const zbyva = {};
-  for (const r of D.tx) if (r.hotove && r.a < 0 && (r.druh === 'v' || zvlast(D.kat[r.kat]))) zbyva[r.m] = (zbyva[r.m] || 0) - r.a;
-  for (const r of [...D.tx].reverse()) {
-    if (r.t.t !== 'hotovost' || r.druh !== 'v' || r.a >= 0 || !zbyva[r.m]) continue;
-    r.rozepsano = Math.min(zbyva[r.m], -r.a);
-    r.u = r.a + r.rozepsano; zbyva[r.m] -= r.rozepsano;
+  D.vybery = {};
+  for (const r of D.platby) {
+    if (!jeVyber(r)) continue;
+    /* co je z výběru rozdělené na pevné části, na to už se přiřazovat nedá */
+    const radek = r.casti ? r.casti.find(x => x.id === r.id + '#z') : r;
+    D.vybery[r.id] = { r, radek, vydaje: [], prirazeno: 0, volne: radek ? -radek.a : 0, zbyva: 0 };
   }
+  for (const r of D.platby) {
+    if (!r.hotove || r.a >= 0) continue;
+    const id = r.t.r.v, v = id && D.vybery[cilVyberu(id)];
+    for (const x of [r, ...(r.casti || [])]) x.zVyberu = v ? v.r.id : id === JINA_HOTOVOST ? id : '';
+    if (v) { v.vydaje.push(r); v.prirazeno = naHalere(v.prirazeno - r.a); }
+  }
+  for (const v of Object.values(D.vybery)) {
+    v.zbyva = Math.max(0, naHalere(v.volne - v.prirazeno));
+    if (v.radek && v.prirazeno) { v.radek.rozepsano = naHalere(v.volne - v.zbyva); v.radek.u = v.zbyva ? -v.zbyva : 0; }
+  }
+}
+
+/* Hotovostní výdaje bez výběru. Upozornit má smysl až ve chvíli, kdy výběr v aplikaci být může:
+   datum už pokrývají výpisy, nebo je tu výběr zapsaný ručně. Do té doby by se počítaly dvakrát. */
+const bezVyberu = () => D.platby.filter(r => r.hotove && r.a < 0 && !r.zVyberu);
+function cekaNaVyber() {
+  const volne = Object.values(D.vybery).filter(v => v.zbyva > 0);
+  return bezVyberu().filter(r => volne.some(v => v.r.rucni ? v.r.d <= r.d : pokryto(r.d)));
 }
 
 /* ---------- Párování: která ruční platba je která ve výpisu ----------
@@ -294,8 +320,14 @@ function najdiPary(rucni) {
 
 /* Ruční platby kartou nebo z účtu, které už měly být ve výpisech, ale nejsou */
 function nenalezene() {
-  const ucty = Object.values(D.vypisy.reduce((o, v) => { (o[v.ucet] ??= []).push(v); return o; }, {}));
-  return !ucty.length ? [] : D.platby.filter(r => r.rucni && !r.hotove && !r.t.r.ok && ucty.every(vs => utc(vs.at(-1).do) >= utc(r.d) + 5 * DEN));
+  return D.platby.filter(r => r.rucni && !r.hotove && !r.t.r.ok && pokryto(r.d, 5));
+}
+/* mají výpisy ze všech účtů i tenhle den a pár dní po něm? */
+function pokryto(d, rezerva = 0) {
+  const konec = {};
+  for (const v of D.vypisy) if (!(konec[v.ucet] > v.do)) konec[v.ucet] = v.do;
+  const konce = Object.values(konec);
+  return konce.length > 0 && konce.every(k => utc(k) >= utc(d) + rezerva * DEN);
 }
 
 const dnesni = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

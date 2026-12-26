@@ -109,10 +109,31 @@ Aby se nic nepočítalo dvakrát:
 - **Kartou nebo z účtu**: po nahrání výpisu aplikace najde platbu se stejnou částkou
   (rozdíl nejvýš 1 Kč) a datem (nejvýš 4 dny vedle). Ruční záznam skryje a platbě
   z výpisu dá tvoji kategorii a osobu.
-- **Hotově**: částka se odečte od výběrů z bankomatu ve stejném měsíci.
+- **Hotově**: vybereš, ze kterého výběru hotovosti peníze byly, a výběr se o tu částku sníží
+  (viz níž).
 - Když se ruční platba ve výpisu nenajde, Přehled na to upozorní a necháš ji, nebo smažeš.
 
 Funkce, které to dělají, jsou v `data.js`: `najdiPary` a `rozepisHotovost`.
+
+## Výběr hotovosti a výdaje z něj
+
+Z výpisu se pozná jen to, že se vybraly peníze, ne za co se utratily. Proto se k výběru dají
+přiřadit výdaje, které si zapíšeš:
+
+1. **Od výdaje**: tlačítko **+**, zaplaceno *Hotově*, a dole *Z kterého výběru hotovosti*.
+2. **Od výběru**: klepni na výběr. Uvidíš, kolik je přiřazeno a kolik zbývá, přidáš výdaj
+   nebo přiřadíš ten, který už máš zapsaný.
+
+Pravidla:
+
+- Výdaj se počítá do své kategorie a k datu, kdy vznikl. O stejnou částku klesne výběr, takže součet sedí.
+- K výběru nejde přiřadit víc, než v něm zbývá. Co zbude, zůstává v kategorii *Výběry hotovosti*.
+- Výdaj bez výběru se počítá navíc. Jakmile výpisy pokryjí jeho datum, Přehled na něj upozorní.
+- *Jiná hotovost* je pro peníze, které z žádného výběru nejsou, třeba dárek.
+- Výběr, který ještě není ve výpisu, zapíšeš tlačítkem **+** s kategorií *Výběry hotovosti*.
+  Po nahrání výpisu ho aplikace spojí s tím z banky a přiřazené výdaje přejdou s ním.
+
+V databázi je u výdaje jen odkaz `v` na výběr. Limit hlídá funkce `hlidejVyber` v `app.js`.
 
 ## Když jednomu příjemci platí víc lidí
 
@@ -173,4 +194,4 @@ Slovensko jako drogerii a vysvětli mi, co jsi změnil.“*
 
 - Umí jen výpisy České spořitelny. Jiná banka by potřebovala vlastní čtení v `vypis.js`.
 - Do průměrů se počítají jen měsíce, které celé pokrývají výpisy ze všech účtů.
-- U hotovosti a dobití Revolutu výpis neříká, za co se utratilo.
+- U hotovosti a dobití Revolutu výpis neříká, za co se utratilo. Výdaje z hotovosti si můžeš dopsat.

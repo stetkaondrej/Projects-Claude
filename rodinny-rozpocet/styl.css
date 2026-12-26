@@ -204,7 +204,8 @@ section { margin-bottom: 14px; } .filtry { margin-bottom: 14px; }
 .kategorie button > :not(.znak) { grid-column: 2; }
 /* název má přednost: láme se po slovech, a když se částka nevejde vedle, jde na další řádek */
 .r1 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
-.r1 .nazev { flex: 1 1 7.5em; line-height: 1.3; } .r1 .kolik { margin-inline-start: auto; }
+/* částka drží vpravo nahoře; pod název jde, jen když se vedle ní nevejde ani nejdelší slovo */
+.r1 .nazev { flex: 1 1 7.5em; flex-basis: min-content; line-height: 1.3; } .r1 .kolik { margin-inline-start: auto; }
 .r2 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; line-height: 1.35; }
 .nazev { font-weight: 600; overflow-wrap: break-word; }
 .kolik { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: end; }
@@ -361,6 +362,15 @@ dialog::backdrop { background: light-dark(#17305c57, #02060e8c); }
 .cast { border: 1px solid var(--linka); border-radius: 20px; background: var(--pole); margin: 0 0 12px; padding: 6px 12px 12px; display: grid; gap: 8px; } .cast legend { float: left; width: 100%; padding: 0; font-size: 14px; font-weight: 600; color: var(--ink2); } .cast select { width: 100%; }
 .castRadek { display: flex; align-items: center; gap: 8px; font-weight: 700; } dialog .castRadek input { flex: 1; height: 54px; font-size: 24px; font-weight: 700; }
 .zbytek { font-size: 15px; line-height: 1.35; } .ctverec.bez { border: 0 !important; }
+/* ---------- výběr hotovosti a jeho výdaje ---------- */
+.vyberHotovosti { display: grid; gap: 10px; margin-bottom: 18px; padding: 14px 16px 16px; border: 1px solid var(--linka); border-radius: 20px; background: var(--pole); }
+.vyberHotovosti > *, .telo .vyberHotovosti h3 { margin: 0; } .vyberHotovosti .drah { display: block; }
+.stavVyberu { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; font-size: 15px; line-height: 1.3; } .stavVyberu b { display: block; font-size: 17px; } .stavVyberu span + span { text-align: end; }
+.vyberHotovosti .vedlejsi { min-height: 46px; padding-block: 6px; line-height: 1.25; } .vyberHotovosti li:last-child button { padding-bottom: 2px; } .vyberHotovosti button:disabled .nazev, .vyberHotovosti button:disabled .kolik { color: var(--ink2); }
+.zpravaVyberu { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; } .zpravaVyberu .vybrano { flex: 1 1 12em; margin: 0; } .zpravaVyberu .vedlejsi { min-height: 44px; margin: 0; padding: 0 14px; font-size: 15px; }
+.zpetVyber { justify-self: start; min-height: 44px; padding: 6px 16px 6px 10px; line-height: 1.25; }
+#r-napoveda { line-height: 1.35; } #r-napoveda.chyba { color: var(--chyba); }
+
 /* ---------- mandatorní výdaje ---------- */
 .mandVolba { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; min-height: 52px; padding: 7px 14px; margin-top: 10px; border: 1.5px solid var(--linka); border-radius: 16px; background: var(--pole); line-height: 1.25; }
 .mandVolba[aria-checked=true] { border-color: var(--odkaz); } .mandVolba b { display: block; font-weight: 600; font-size: 15px; color: var(--ink); } .cast .mandVolba, .rucni .mandVolba { margin-top: 0; }
