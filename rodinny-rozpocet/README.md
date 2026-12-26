@@ -52,6 +52,14 @@ Co nesedí nikam, skončí v Nezařazených.
 
 Co patří Rodině a co se řídí kartou, změníš v Nastavení tužkou u kategorie.
 
+## Když jednomu příjemci platí víc lidí
+
+- **Podle karty**: tlačítko se ukáže, když stejnému obchodu platí víc karet. Každá
+  platba pak dostane štítek toho, čí kartou se platilo, i v příštích výpisech.
+- **Rozdělit po platbách**: vybereš jednu nebo víc plateb a přiřadíš jim kategorii
+  a osobu. Rychlý výběr označí najednou platby stejnou kartou, se stejnou částkou
+  nebo zprávou.
+
 ## Výdaje, které se nemají počítat
 
 Vlastní kategorie může být mimo rodinnou útratu, třeba firemní nákupy, které ti
@@ -65,8 +73,8 @@ Když měníš platbu, dole vybereš, pro co to platí:
 
 - **všechny platby příjemci**: použije se na staré i budoucí platby. Pobočky,
   které se liší jen číslem, bere jako jednoho obchodníka.
-- **jen určitou zprávu**: pro účet, kam posíláš peníze na víc věcí
-  (třeba „Obědy“ a „Výlet“). Rozhoduje první slovo zprávy.
+- **jen část plateb příjemci**: podle zprávy (třeba „Obědy“ a „Výlet“, rozhoduje
+  první slovo), podle částky převodu, nebo podle toho, čí kartou se platilo.
 - **jen tuhle platbu**: výjimka, která ostatní platby neovlivní.
 
 Paměť je uložená zvlášť od výpisů. Když výpis smažeš a nahraješ znovu,

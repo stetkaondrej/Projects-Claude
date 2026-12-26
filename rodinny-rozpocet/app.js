@@ -23,8 +23,12 @@ let db = null, stazeni = null, stav = 'nacitam', upozorneni = '';
 const barva = g => `var(--g-${g || 'nic'})`;
 const znak = k => `<span class="znak" style="--c:${barva(k.g)}">${ikona(k.i)}</span>`;
 const stitek = os => `<span class="stitek">${ikona(os === 'rodina' ? 'users' : 'user')}${esc(D.osoby[os].n)}</span>`;
-const volbyOsob = (vybrana, akce, klic = '') => `<div class="osoby" role="group" aria-label="Pro koho">${Object.values(D.osoby).map(o =>
-  `<button data-a="${akce}" data-v="${esc(o.id)}" data-k="${esc(klic)}" aria-pressed="${o.id === vybrana}">${ikona(o.id === 'rodina' ? 'users' : 'user')}${esc(o.n)}</button>`).join('')}</div>`;
+/* "Podle karty" se nabízí, jen když stejnému příjemci platí víc karet */
+const viceKaret = r => new Set(r.filter(x => x.t.w).map(x => x.kdo)).size > 1;
+const jmenoOsoby = o => o === 'karta' ? 'podle karty' : D.osoby[o].n;
+const volbyOsob = (vybrana, akce, klic = '', podleKarty = false) => `<div class="osoby" role="group" aria-label="Pro koho">${[...Object.values(D.osoby), ...(podleKarty ? [{ id: 'karta', n: 'Podle karty' }] : [])].map(o =>
+  `<button data-a="${akce}" data-v="${esc(o.id)}" data-k="${esc(klic)}" aria-pressed="${o.id === vybrana}">${ikona({ rodina: 'users', karta: 'credit-card' }[o.id] || 'user')}${esc(o.n)}</button>`).join('')}</div>`;
+const pocty = (pole, f) => { const m = {}; for (const x of pole) (m[f(x)] ??= []).push(x); return Object.entries(m).sort((a, b) => b[1].length - a[1].length); };
 const mnoz = (n, a, b, c) => `${NF0.format(n)}\u00a0${n === 1 ? a : n > 1 && n < 5 ? b : c}`;
 /* přebytek zeleně s plusem, nedostatek červeně s minusem */
 const bilance = (n, text = kc(n)) => Math.abs(n) < 0.5 ? text : `<span class="bilance ${n < 0 ? 'minus' : 'plus'}">${n > 0 ? '+' : ''}${text}</span>`;
@@ -293,7 +297,8 @@ function kresliSeznam() {
   }
   if (den) html += '</ul>';
   const filtr = P.klic ? `<button class="cip" data-a="zrus-klic">${esc(D.klice[P.klic]?.[0].jmeno || '')}${ikona('x')}</button>` : '';
-  el.innerHTML = `<p class="souhrn">${filtr}<span>${casti}</span></p>${html || '<p class="tlumene">Tomuto výběru neodpovídá žádná platba.</p>'}`
+  const delit = P.klic && D.klice[P.klic]?.length > 1 ? `<button class="vedlejsi delit" data-a="rozdelit" data-v="${esc(P.klic)}">${ikona('list')}Rozdělit po platbách</button>` : '';
+  el.innerHTML = `<p class="souhrn">${filtr}<span>${casti}</span></p>${delit}${html || '<p class="tlumene">Tomuto výběru neodpovídá žádná platba.</p>'}`
     + (tx.length > uk.length ? `<button class="vedlejsi siroke" data-a="dalsi">Zobrazit dalších ${Math.min(200, tx.length - uk.length)}</button>` : '');
 }
 
@@ -304,13 +309,17 @@ function kZarazeni(tx) {
   for (const k of P.hotove) if (D.klice[k] && !sk[k]) sk[k] = D.klice[k];
   const s = Object.entries(sk).sort((a, b) => soucet(a[1], r => r.a) - soucet(b[1], r => r.a));
   if (!s.length) return `<p class="prazdno">${ikona('check')}Všechno je zařazené.</p>`;
-  return `<p class="souhrn"><span>Vyber kategorii a pro koho výdaj je. Uloží se to hned a platí pro všechny platby stejnému příjemci, i v dalších výpisech.</span></p>
+  return `<p class="souhrn"><span>Vyber kategorii a pro koho výdaj je. Uloží se to hned a platí pro všechny platby stejnému příjemci, i v dalších výpisech. Když platby patří různým lidem, rozděl je.</span></p>
     <ul class="inbox">${s.map(([k, r]) => {
       const zpravy = [...new Set(r.map(x => x.t.x || x.t.l).filter(Boolean))].slice(0, 2).join(', ');
-      const kat = r[0].kat === 'nezarazeno' ? '' : r[0].kat;
-      return `<li class="${kat ? 'hotovo' : ''}"><button data-a="klic" data-v="${esc(k)}"><span class="r1"><span class="nazev">${kat ? ikona('check') : ''}${esc(r[0].jmeno)}</span><b class="kolik">${kc(soucet(r, x => x.a))}</b></span>
-        <small>${plateb(r.length)}, naposledy ${denText(r[0].d)}${zpravy ? ' · ' + esc(zpravy) : ''}</small></button>
-        <div class="prirad"><select data-zarad="${esc(k)}" id="z-${esc(k)}" aria-label="Kategorie pro ${esc(r[0].jmeno)}">${katVolby(kat, kat ? '' : 'Vybrat kategorii…')}</select>${volbyOsob(r[0].os, 'tag-prijemce', k)}</div></li>`;
+      const kats = pocty(r, x => x.kat), osoby = pocty(r, x => x.os), vse = D.klice[k], ruzne = kats.length > 1;
+      const kat = ruzne || kats[0][0] === 'nezarazeno' ? '' : kats[0][0], hotovo = !r.some(x => x.kat === 'nezarazeno');
+      const os = r.every(x => x.zvolena === 'karta') ? 'karta' : osoby.length === 1 ? osoby[0][0] : r.every(x => ['karta', 'bezjmena'].includes(x.duvodO)) ? 'karta' : '';
+      return `<li class="${hotovo ? 'hotovo' : ''}"><button data-a="klic" data-v="${esc(k)}"><span class="r1"><span class="nazev">${hotovo ? ikona('check') : ''}${esc(r[0].jmeno)}</span><b class="kolik">${kc(soucet(r, x => x.a))}</b></span>
+        <small>${vse.length > r.length ? `zbývá ${plateb(r.length)} z ${vse.length}` : plateb(r.length)}, naposledy ${denText(r[0].d)}${zpravy ? ' · ' + esc(zpravy) : ''}</small></button>
+        <div class="prirad"><select data-zarad="${esc(k)}" id="z-${esc(k)}" aria-label="Kategorie pro ${esc(r[0].jmeno)}">${katVolby(kat, ruzne ? 'Různé kategorie' : kat ? '' : 'Vybrat kategorii…')}</select>${volbyOsob(os, 'tag-prijemce', k, viceKaret(vse))}
+        ${osoby.length > 1 ? `<small>Teď: ${osoby.map(([o, x]) => `${esc(D.osoby[o].n)} ${x.length}×`).join(', ')}</small>` : ''}
+        ${vse.length > 1 ? `<button class="vedlejsi delit" data-a="rozdelit" data-v="${esc(k)}">${ikona('list')}Rozdělit po platbách</button>` : ''}</div></li>`;
     }).join('')}</ul>`;
 }
 
@@ -421,7 +430,7 @@ function nastaveni() {
   const vyp = [...(D.vypisy || [])].reverse();
   const osoby = Object.values(D.osoby);
   const karty = [...new Set((D.tx || []).map(r => r.t.w).filter(Boolean))].map(w => { const r = D.tx.filter(x => x.t.w === w); return { w, n: r.length, od: r.at(-1).d, do: r[0].d, typ: r[0].typ }; });
-  const prav = Object.entries(S.pravidla).filter(([, p]) => p && ((p.c && D.kat[p.c]) || p.o || p.n)).map(([k, p]) => [k, p, D.klice[k.split('__z_')[0]]?.[0]]).sort((a, b) => (a[2]?.jmeno || a[0]).localeCompare(b[2]?.jmeno || b[0], 'cs'));
+  const prav = Object.entries(S.pravidla).filter(([, p]) => p && ((p.c && D.kat[p.c]) || p.o || p.n)).map(([k, p]) => [k, p, D.klice[k.split('__')[0]]?.[0]]).sort((a, b) => (a[2]?.jmeno || a[0]).localeCompare(b[2]?.jmeno || b[0], 'cs'));
   const obsah = `<div class="dva"><div>
     <section><h2>Výpisy</h2>${nahravani()}
       ${vyp.length ? `<details><summary>${mnoz(vyp.length, 'nahraný výpis', 'nahrané výpisy', 'nahraných výpisů')}</summary><ul class="radky">${vyp.map(v => `<li><span><b>${v.typ === 'karta' ? 'Kreditní karta' : 'Běžný účet'}</b><small>${denText(v.od)} až ${denText(v.do)} · ${mnoz(v.tx.length, 'pohyb', 'pohyby', 'pohybů')} · ${v.sedi ? 'zůstatek sedí' : 'zůstatek nesedí'}</small></span><button class="ikonove" data-a="smaz-vypis" data-v="${esc(v.id)}" aria-label="Smazat výpis">${ikona('trash-2')}</button></li>`).join('')}</ul></details>` : ''}
@@ -432,7 +441,7 @@ function nastaveni() {
     <section><h2>Karty</h2><p class="tlumene">Čí je která karta. Osobní výdaje pak dostanou správný štítek samy.</p>
       <ul class="radky">${karty.map(k => `<li><label for="karta-${k.w}"><b>•••• ${k.w}</b><small>${k.typ === 'karta' ? 'kreditní' : 'debetní'} · ${plateb(k.n)} · ${denText(k.od)} až ${denText(k.do)}</small></label><select id="karta-${k.w}" data-karta="${k.w}">${volbyKarty(k.w)}</select></li>`).join('')}</ul></section>
     <section><h2>Tvoje pravidla</h2><p class="tlumene">${prav.length ? `${mnoz(prav.length, 'pravidlo má', 'pravidla mají', 'pravidel má')} přednost před automatickým zařazením.` : 'Vzniknou, když platbu zařadíš do kategorie pro celého příjemce.'}</p>
-      ${prav.length ? `<details><summary>Zobrazit pravidla</summary><ul class="radky">${prav.map(([k, p, r]) => `<li><span><b>${esc(p.n || r?.jmeno || k.split('__z_')[0].slice(2))}</b><small>${esc([D.kat[p.c]?.n, D.osoby[p.o] && 'pro: ' + D.osoby[p.o].n, k.includes('__z_') ? `jen zpráva „${velke(k.split('__z_')[1].toLowerCase())}…“` : plateb(D.klice[k]?.length || 0)].filter(Boolean).join(' · '))}</small></span><button class="ikonove" data-a="smaz-pravidlo" data-v="${esc(k)}" aria-label="Smazat pravidlo">${ikona('trash-2')}</button></li>`).join('')}</ul></details>` : ''}</section>
+      ${prav.length ? `<details><summary>Zobrazit pravidla</summary><ul class="radky">${prav.map(([k, p, r]) => `<li><span><b>${esc(p.n || r?.jmeno || k.split('__')[0].slice(2))}</b><small>${esc([D.kat[p.c]?.n, (D.osoby[p.o] || p.o === 'karta') && 'pro: ' + jmenoOsoby(p.o), k.includes('__') ? popisCasti(k.split('__')[1][0], k.split('__')[1].slice(2)) : plateb(D.klice[k]?.length || 0)].filter(Boolean).join(' · '))}</small></span><button class="ikonove" data-a="smaz-pravidlo" data-v="${esc(k)}" aria-label="Smazat pravidlo">${ikona('trash-2')}</button></li>`).join('')}</ul></details>` : ''}</section>
     </div><div><section><h2>Kategorie a měsíční limity</h2><p class="tlumene">Limit je nepovinný. Přehled pak ukáže, kolik do něj zbývá.</p>
       ${Object.entries(SKUPINY).map(([g, n]) => `<h3>${n}</h3><ul class="radky limity">${Object.values(D.kat).filter(k => k.d === 'v' && k.g === g && k.id !== 'nezarazeno').map(k => `<li>${znak(k)}<label for="lim-${k.id}"><b>${esc(k.n)}</b><small>průměr ${kc(D.prumer.kat?.[k.id] || 0)} · ${k.os === 'karta' ? 'podle karty' : esc((D.osoby[k.os] || D.osoby.rodina).n)}</small></label>
         <input id="lim-${k.id}" data-lim="${k.id}" inputmode="numeric" value="${k.lim || ''}" placeholder="limit Kč" size="8">
@@ -494,10 +503,13 @@ const okno = $('#okno');
 function otevriDetail(id, rozepsano) {
   const r = D.podleId[id];
   if (!r) return;
-  const t = r.t, slovo = slovoZpravy(t), kz = klicZpravy(r.klic, slovo), vsechny = D.klice[r.klic];
-  const seZpravou = slovo ? vsechny.filter(x => slovoZpravy(x.t) === slovo).length : 0;
-  const rozsah = S.zmeny[id] ? 'jedna' : slovo && S.pravidla[kz] ? 'zprava' : 'vse';
-  P.detail = { druh: 'tx', id, kat: r.kat, os: r.os, rozsah, puvRozsah: rozsah, ...rozepsano };
+  const t = r.t, vsechny = D.klice[r.klic];
+  /* části, pro které jde pravidlo omezit: karta, zpráva, částka */
+  const casti = Object.entries(CASTI).map(([typ, f]) => [typ, f(t)]).filter(x => x[1]).map(([typ, h]) => ({ typ, h, k: klicCasti(r.klic, typ, h), n: vsechny.filter(x => CASTI[typ](x.t) === h).length }));
+  const plati = x => x && (x.c || x.n || x.o);
+  const rozsah = plati(S.zmeny[id]) ? 'jedna' : casti.filter(c => plati(S.pravidla[c.k])).at(-1)?.typ || 'vse';
+  const os = r.zvolena === 'karta' ? 'karta' : r.os;
+  P.detail = { druh: 'tx', id, kat: r.kat, os, puvOs: os, rozsah, puvRozsah: rozsah, ...rozepsano };
   const p = P.detail;
   const udaje = [['Datum platby', denText(r.d)], t.p !== t.d && ['Zaúčtováno', denText(t.p)], t.l && ['Místo', t.l], t.m && nadpis(t.m) !== r.jmeno && ['Na výpisu', t.m], t.n && ['Protistrana', t.n], t.q && ['Účet', t.q], t.x && ['Zpráva', t.x], t.f && ['V cizí měně', t.f],
     ['Zaplaceno z', r.typ === 'karta' ? 'Kreditní karta' : 'Girokonto'], t.w && ['Karta', `•••• ${t.w} (${r.kdo})`]].filter(Boolean);
@@ -506,7 +518,7 @@ function otevriDetail(id, rozepsano) {
   const skupina = (nadp, ks) => ks.length ? `<h4>${nadp}</h4><div class="volby">${ks.map(k => `<button data-a="vyber-kat" data-v="${k.id}" aria-pressed="${k.id === p.kat}">${znak(k)}<span>${esc(k.n)}</span></button>`).join('')}</div>` : '';
   const vse = Object.values(D.kat);
   okno.innerHTML = `<div class="hlavicka"><div><p>${esc(r.jmeno)}</p><strong>${r.a > 0 ? '+' : ''}${kc(r.a, 2)}</strong><small>${esc([denText(r.d), t.x || t.l].filter(Boolean).join(' · '))}</small></div><button class="ikonove" data-a="zavri" aria-label="Zavřít">${ikona('x')}</button></div>
-    <div class="telo"><h3>Pro koho <small>${duvodO}</small></h3>${volbyOsob(p.os, 'vyber-os')}
+    <div class="telo"><h3>Pro koho <small>${duvodO}</small></h3>${volbyOsob(p.os, 'vyber-os', '', viceKaret(vsechny))}
       <h3>Kategorie <small>${esc(D.kat[r.kat].n)}, ${duvod}</small></h3>
       ${Object.entries(SKUPINY).map(([g, n]) => skupina(n, vse.filter(k => k.d === 'v' && k.g === g))).join('')}
       ${skupina('Příjmy', vse.filter(k => k.d === 'p'))}${skupina('Mimo rozpočet (nepočítá se)', vse.filter(k => k.d === 'x'))}
@@ -514,7 +526,7 @@ function otevriDetail(id, rozepsano) {
       <dl class="udaje">${udaje.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl></div>
     <div class="pata"><label class="rozsah" for="d-rozsah">Zapamatovat pro<select id="d-rozsah">${volby([
       ['vse', `všechny platby (${vsechny.length}) i příští`],
-      ...(slovo && (seZpravou < vsechny.length || rozsah === 'zprava') ? [['zprava', `jen zprávu „${velke(slovo.toLowerCase())}…“ (${seZpravou}) i příští`]] : []),
+      ...casti.filter(c => c.typ === rozsah || (c.n < vsechny.length && (c.n > 1 || c.typ === 'z'))).map(c => [c.typ, `${popisCasti(c.typ, c.h)} (${c.n}) i příští`]),
       ['jedna', 'jen tuhle platbu']], p.rozsah)}</select></label>
       <button class="hlavni" data-a="uloz-detail">Uložit</button></div>`;
   if (!okno.open) okno.showModal();
@@ -523,24 +535,24 @@ function otevriDetail(id, rozepsano) {
 
 /* Štítek, který by platba dostala sama po přesunu do jiné kategorie */
 function osobaPoZmene(r, kat) {
-  if (['rucne', 'pravidlo'].includes(r.duvodO)) return r.os;
+  if (r.zvolena) return r.zvolena;
   const o = D.kat[kat].os;
   return D.osoby[o] ? o : osobaKarty(r.t.w) || (r.duvodO === 'vratka' ? r.os : 'rodina');
 }
 const oznacOsobu = os => { P.detail.os = os; okno.querySelectorAll('.osoby button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === os)); };
 
 function ulozDetail() {
-  const { id, kat, os, osVybrana, rozsah, puvRozsah } = P.detail, r = D.podleId[id], klic = r.klic, kz = klicZpravy(klic, slovoZpravy(r.t));
+  const { id, kat, os, puvOs, osVybrana, rozsah, puvRozsah } = P.detail, r = D.podleId[id], klic = r.klic;
   const n = $('#d-nazev').value.trim();
   okno.close();
   /* ukládá se jen to, co se opravdu změnilo, zbytek dál funguje automaticky */
   const jinam = rozsah !== puvRozsah, pole = {};
   if (kat !== r.kat || (jinam && r.kat !== 'nezarazeno')) pole.c = kat;
-  if ((osVybrana && (os !== r.os || kat !== r.kat)) || (jinam && ['rucne', 'pravidlo'].includes(r.duvodO))) pole.o = os;
+  if ((osVybrana && (os !== puvOs || kat !== r.kat)) || (jinam && r.zvolena)) pole.o = os;
   if (n && n !== r.jmeno) pole.n = n;
   if (!Object.keys(pole).length) return;
   /* [dokument, klíč] od nejobecnějšího po nejpřesnější; přesnější nastavení téhož pole se zruší, jinak by nové přebilo */
-  const urovne = [['pravidla', klic, 'vse'], ['pravidla', kz, 'zprava'], ['zmeny', id, 'jedna']], cil = urovne.findIndex(u => u[2] === rozsah);
+  const urovne = [['pravidla', klic, 'vse'], ...Object.entries(CASTI).map(([typ, f]) => [typ, f(r.t)]).filter(x => x[1]).map(([typ, h]) => ['pravidla', klicCasti(klic, typ, h), typ]), ['zmeny', id, 'jedna']], cil = urovne.findIndex(u => u[2] === rozsah);
   const vratit = [], prazdne = Object.fromEntries(Object.keys(pole).map(f => [f, null]));
   let ok = true;
   urovne.forEach(([dok, k], i) => {
@@ -551,6 +563,101 @@ function ulozDetail() {
     ok = uloz(dok, { [k]: zbyde ? prazdne : null }) && ok;
   });
   if (ok) hlaska(`${n || r.jmeno}: ${D.kat[kat].n}, ${D.osoby[D.podleId[id].os].n}`, () => vratit.forEach(([dok, k, p]) => uloz(dok, { [k]: p })));
+}
+
+/* "jen platby 600 Kč", "jen placené kartou (jméno)", "jen zprávu Obědy…" */
+function popisCasti(typ, h) {
+  return typ === 'a' ? `jen platby ${kc(parseInt(h, 10) / 100)}` : typ === 'k' ? `jen placené kartou ${D.osoby[h]?.n || h}` : `jen zprávu „${velke(h.toLowerCase())}…“`;
+}
+
+/* ---------- Rozdělení plateb jednoho příjemce mezi víc kategorií nebo osob ---------- */
+function otevriDeleni(klic) {
+  P.detail = { druh: 'deleni', klic, vyb: [], kat: '', os: '', pamatovat: null, hotovo: null };
+  okno.innerHTML = '';
+  kresliDeleni();
+  if (!okno.open) okno.showModal();
+}
+
+/* Dá se výběr zapamatovat i pro příští platby? Jen když pokrývá celou skupinu, která jde poznat.
+   samo = zaškrtnuté předem; ne, když už část skupiny patří jinam */
+function zapamatovatelne(vse, vyb) {
+  const v = vse.filter(r => vyb.includes(r.id)), klic = P.detail.klic;
+  if (!v.length) return null;
+  if (v.length === vse.length) return { klice: [klic], text: 'všechny další platby tomuto příjemci', samo: true };
+  for (const typ of ['z', 'k', 'a']) {
+    const h = [...new Set(v.map(r => CASTI[typ](r.t)))];
+    if (h.length > 3 || h.includes('')) continue;
+    const skupiny = h.map(x => vse.filter(r => CASTI[typ](r.t) === x)), je = r => vyb.includes(r.id);
+    if (skupiny.every(s => s.every(r => je(r) || r.kat !== 'nezarazeno') && (s.length > 1 || typ === 'z'))) return { klice: h.map(x => klicCasti(klic, typ, x)), text: h.map((x, i) => i ? popisCasti(typ, x).replace(/^jen (platby |placené kartou |zprávu )/, '') : popisCasti(typ, x).slice(4)).join(', '), samo: skupiny.every(s => s.every(je)) };
+  }
+  const zbyva = vse.filter(r => r.kat === 'nezarazeno');
+  if (zbyva.length && zbyva.every(r => vyb.includes(r.id))) return { klice: [klic], text: 'další platby, které nepoznám jinak', samo: false };
+  return null;
+}
+
+function kresliDeleni() {
+  const p = P.detail, vse = D.klice[p.klic] || [], v = vse.filter(r => p.vyb.includes(r.id));
+  const nez = vse.filter(r => r.kat === 'nezarazeno'), zar = vse.filter(r => r.kat !== 'nezarazeno'), zdroj = nez.length ? nez : vse;
+  const posun = okno.querySelector('.telo')?.scrollTop || 0, mel = document.activeElement?.closest?.('#okno') ? { ...document.activeElement.dataset, id: document.activeElement.id } : null;
+
+  /* rychlý výběr: podle karty, zprávy a opakující se částky */
+  const cipy = [['Všechny', zdroj]];
+  const karty = pocty(zdroj, r => r.kdo), slova = pocty(zdroj, r => slovoZpravy(r.t)), castky = pocty(zdroj, r => r.a);
+  if (karty.length > 1) for (const [k, r] of karty) cipy.push([/^Karta /.test(k) || !r[0].t.w ? k : 'Kartou ' + k, r]);
+  if (slova.length > 1) for (const [s, r] of slova.slice(0, 6)) cipy.push([s ? velke(s.toLowerCase()) : 'Bez zprávy', r]);
+  if (castky.length > 1) for (const [, r] of castky.filter(x => x[1].length > 1).slice(0, 6)) cipy.push([kc(Math.abs(r[0].a)), r]);
+  p.cipy = cipy.map(([, r]) => r.map(x => x.id));
+
+  const radek = r => { const je = p.vyb.includes(r.id), info = [r.t.w ? r.kdo : '', r.t.x || r.t.l].filter(Boolean).join(' · ');
+    return `<li><button role="checkbox" aria-checked="${je}" data-a="del-platba" data-v="${r.id}"><span class="ctverec">${je ? ikona('check') : ''}</span>
+      <span class="r1"><span class="nazev">${denText(r.d)}</span><b class="kolik ${r.a > 0 ? 'plus' : ''}">${r.a > 0 ? '+' : ''}${kc(r.a)}</b></span>
+      <span class="r2"><small>${esc([r.kat === 'nezarazeno' ? '' : D.kat[r.kat].n, info].filter(Boolean).join(' · '))}</small><small class="vpravo">${stitek(r.os)}</small></span></button></li>`; };
+  const cast = (nadpis, r) => r.length ? `<h3>${nadpis} <small>${plateb(r.length)}</small></h3><ul class="kategorie deleni">${r.map(radek).join('')}</ul>` : '';
+
+  /* spodní lišta: co s vybranými */
+  const pam = zapamatovatelne(vse, p.vyb), pamatovat = pam && (p.pamatovat ?? pam.samo);
+  const samo = [...new Set(v.map(r => p.kat ? osobaPoZmene(r, p.kat) : r.zvolena || r.os))];
+  const pata = v.length ? `<p class="vybrano"><b>${mnoz(v.length, 'vybraná platba', 'vybrané platby', 'vybraných plateb')}</b> za ${kc(Math.abs(soucet(v, r => r.a)))}</p>
+      <select id="del-kat" aria-label="Kategorie pro vybrané platby">${katVolby(p.kat, 'Vybrat kategorii…')}</select>
+      ${volbyOsob(p.os || (samo.length === 1 ? samo[0] : ''), 'del-osoba')}
+      ${pam ? `<label class="zapamatuj"><input type="checkbox" id="del-pam" ${pamatovat ? 'checked' : ''}><span>Příště zařadit stejně: ${esc(pam.text)}</span></label>` : ''}
+      <button class="hlavni" data-a="del-uloz" ${p.kat || p.os ? '' : 'disabled'}>Přiřadit</button>`
+    : `${p.hotovo ? `<p class="vybrano"><b>${ikona('check')}${esc(p.hotovo.text)}</b></p><button class="vedlejsi" data-a="del-zpet">${ikona('undo-2')}Zpět</button>` : '<p class="vybrano">Klepni na platby, které patří k sobě.</p>'}
+      ${nez.length ? '' : '<button class="hlavni" data-a="zavri">Hotovo</button>'}`;
+
+  okno.innerHTML = `<div class="hlavicka"><div><p>${esc(vse[0]?.jmeno || '')}</p><small>${nez.length ? `Zbývá zařadit ${nez.length} z ${plateb(vse.length)}` : `Všechno zařazené, ${plateb(vse.length)}`}</small></div><button class="ikonove" data-a="zavri" aria-label="Zavřít">${ikona('x')}</button></div>
+    <div class="telo"><div class="cipy" role="group" aria-label="Rychlý výběr">${cipy.map(([n, r], i) => `<button class="cip" data-a="del-skupina" data-v="${i}" aria-pressed="${r.every(x => p.vyb.includes(x.id))}">${esc(n)} (${r.length})</button>`).join('')}</div>
+      ${cast('Nezařazené', nez)}${cast('Zařazené', zar)}</div>
+    <div class="pata lista">${pata}</div>`;
+  okno.querySelector('.telo').scrollTop = posun;
+  if (mel) (mel.id ? $('#' + mel.id) : mel.a ? [...okno.querySelectorAll(`[data-a="${mel.a}"]`)].find(x => x.dataset.v === mel.v) : null)?.focus({ preventScroll: true });
+}
+
+function ulozDeleni() {
+  const p = P.detail, vse = D.klice[p.klic], pam = zapamatovatelne(vse, p.vyb), pamatovat = pam && (p.pamatovat ?? pam.samo);
+  const pole = { ...(p.kat ? { c: p.kat } : {}), ...(p.os ? { o: p.os } : {}) };
+  const pred = Object.fromEntries(vse.map(r => [r.id, { c: r.kat, o: r.os }])), vratit = { pravidla: {}, zmeny: {} };
+  const zapis = (dok, cast) => { for (const k in cast) if (!(k in vratit[dok])) vratit[dok][k] = puvodni(dok, k); return uloz(dok, cast); };
+
+  if (pamatovat) {
+    const cast = Object.fromEntries(pam.klice.map(k => [k, pole]));
+    /* všechny platby najednou: dřívější pravidla pro části téhož příjemce už neplatí */
+    if (p.vyb.length === vse.length) for (const k in S.pravidla) if (k.startsWith(p.klic + '__')) cast[k] = Object.fromEntries(Object.keys(pole).map(f => [f, null]));
+    if (!zapis('pravidla', cast)) return;
+    /* vybraným, na které pravidlo nestačí, a ostatním, které by změnilo, se zařazení připíše jednotlivě */
+    const rucne = {};
+    for (const { id } of vse) {
+      const r = D.podleId[id], ma = p.vyb.includes(id) ? { c: p.kat || r.kat, o: p.os || r.os } : pred[id], zm = {};
+      if (r.kat !== ma.c) zm.c = ma.c;
+      if (r.os !== ma.o) zm.o = ma.o;
+      if (Object.keys(zm).length) rucne[id] = zm;
+    }
+    if (Object.keys(rucne).length) zapis('zmeny', rucne);
+  } else if (!zapis('zmeny', Object.fromEntries(p.vyb.map(id => [id, pole])))) return;
+
+  const n = p.vyb.length;
+  Object.assign(p, { vyb: [], kat: '', os: '', pamatovat: null, hotovo: { text: `${plateb(n)}: ${[pole.c && D.kat[pole.c].n, pole.o && D.osoby[pole.o].n].filter(Boolean).join(', ')}`, vratit } });
+  kresliDeleni();
 }
 
 function otevriKategorii(id) {
@@ -596,9 +703,15 @@ const AKCE = {
   'tag-prijemce': (v, b) => {
     const k = b.dataset.k, puv = puvodni('pravidla', k), jm = D.klice[k][0].jmeno;
     if (!P.hotove.includes(k)) P.hotove.push(k);
-    if (uloz('pravidla', { [k]: { o: v } })) hlaska(`${jm}: pro koho ${D.osoby[v].n}`, () => uloz('pravidla', { [k]: puv }));
+    if (uloz('pravidla', { [k]: { o: v } })) hlaska(`${jm}: pro koho ${jmenoOsoby(v)}`, () => uloz('pravidla', { [k]: puv }));
   },
   'vyber-os': v => { P.detail.osVybrana = true; oznacOsobu(v); },
+  rozdelit: v => otevriDeleni(v),
+  'del-platba': v => { const p = P.detail; p.vyb = p.vyb.includes(v) ? p.vyb.filter(x => x !== v) : [...p.vyb, v]; p.pamatovat = null; kresliDeleni(); },
+  'del-skupina': v => { const p = P.detail, s = p.cipy[v], ma = s.every(x => p.vyb.includes(x)); p.vyb = ma ? p.vyb.filter(x => !s.includes(x)) : [...new Set([...p.vyb, ...s])]; p.pamatovat = null; kresliDeleni(); },
+  'del-osoba': v => { P.detail.os = v; kresliDeleni(); },
+  'del-uloz': ulozDeleni,
+  'del-zpet': () => { const p = P.detail, z = p.hotovo.vratit; p.hotovo = null; for (const dok in z) if (Object.keys(z[dok]).length) uloz(dok, z[dok]); kresliDeleni(); },
   nahrat: () => otevriNahravani(),
   'pridej-osobu': () => { const n = $('#nova-osoba').value.trim(); if (!n) { $('#nova-osoba').focus(); return; }
     $('#nova-osoba').value = ''; document.activeElement.blur();
@@ -639,6 +752,8 @@ document.addEventListener('change', e => {
   if (f) { P[f] = t.value; P.zobrazeno = 120; t.blur(); kresli(); }
   if (t.id === 'v-rok') { P.rok = t.value; t.blur(); kresli(); }
   if (t.id === 'd-rozsah') P.detail.rozsah = t.value;
+  if (t.id === 'del-kat') { P.detail.kat = t.value; kresliDeleni(); }
+  if (t.id === 'del-pam') P.detail.pamatovat = t.checked;
   if (t.matches('.soubory') && t.files.length) { const s = [...t.files]; t.blur(); nahraj(s); t.value = ''; }
   if (t.dataset.zarad && t.value) {
     const k = t.dataset.zarad, puv = puvodni('pravidla', k), r = D.klice[k][0], kat = t.value;

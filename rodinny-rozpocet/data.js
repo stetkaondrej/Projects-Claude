@@ -61,21 +61,28 @@ function klicPohybu(t, z) {
   return 't_' + t.t;
 }
 
-/* Pravidlo může platit i jen pro zprávu, která začíná stejným slovem ("Obědy...") */
+/* Pravidlo může platit i jen pro část plateb jednoho příjemce:
+   k = kdo platil kartou, z = zpráva začíná stejným slovem ("Obědy..."), a = stejná částka převodu */
 const slovoZpravy = t => t.t === 'karta' || t.t === 'vratka' ? '' : (norm(t.x).match(/[A-Z]{3,}/) || [''])[0];
-const klicZpravy = (klic, slovo) => klic + '__z_' + slovo;
+const CASTI = {
+  k: t => t.w ? osobaKarty(t.w) || t.w : '',
+  z: slovoZpravy,
+  a: t => t.t === 'karta' || t.t === 'vratka' ? '' : Math.round(Math.abs(t.a) * 100) + (t.a > 0 ? 'p' : '')
+};
+const klicCasti = (klic, typ, hodnota) => `${klic}__${typ}_${hodnota}`;
 
 /* Pobočky a pokladny téhož obchodu se liší číslem na konci: "KAVARNA 12" a "KAVARNA 7" */
 const zaklad = klic => {
-  if (!klic.startsWith('m_') || klic.includes('__z_')) return '';
+  if (!klic.startsWith('m_') || klic.includes('__')) return '';
   const z = klic.replace(/(-[A-Z]*\d[A-Z0-9]*)+$/, '');
   return z.length >= 7 ? z : '';
 };
 
 /* Co o příjemci říkají uložená pravidla. Přesnější pravidlo přebíjí obecnější. */
 function najdiPravidlo(t, klic) {
-  const slovo = slovoZpravy(t), out = {};
-  for (const p of [S.pravidla[D.podobne[zaklad(klic)]], S.pravidla[klic], slovo && S.pravidla[klicZpravy(klic, slovo)]])
+  const out = {}, casti = Object.entries(CASTI).map(([typ, f]) => { const h = f(t); return h && S.pravidla[klicCasti(klic, typ, h)]; });
+  const cisloKarty = t.w && S.pravidla[klicCasti(klic, 'k', t.w)];   /* pravidlo z doby, kdy karta ještě neměla jméno */
+  for (const p of [S.pravidla[D.podobne[zaklad(klic)]], S.pravidla[klic], cisloKarty, ...casti])
     if (p) for (const f of ['c', 'n', 'o']) if (p[f]) out[f] = p[f];
   return out;
 }
@@ -106,15 +113,16 @@ function zarad(t, v, vlastni) {
   const k = D.kat[kat];
 
   /* pro koho: ruční změna, pravidlo, jinak podle kategorie (společná, nebo podle karty) */
-  const maOsobu = o => o && D.osoby[o];
   const majitel = osobaKarty(t.w);
-  const os = maOsobu(zm.o) ? zm.o : maOsobu(pr.o) ? pr.o : maOsobu(k.os) ? k.os : majitel || 'rodina';
-  const duvodO = maOsobu(zm.o) ? 'rucne' : maOsobu(pr.o) ? 'pravidlo' : maOsobu(k.os) ? 'kategorie' : majitel ? 'karta' : t.w ? 'bezjmena' : 'ucet';
+  const osoba = o => o === 'karta' ? majitel || 'rodina' : D.osoby[o] ? o : '';
+  const zvolena = osoba(zm.o) ? zm.o : osoba(pr.o) ? pr.o : '';   /* může být i "karta" = podle toho, kdo platil */
+  const os = osoba(zvolena) || (D.osoby[k.os] ? k.os : majitel || 'rodina');
+  const duvodO = osoba(zm.o) ? 'rucne' : osoba(pr.o) ? 'pravidlo' : D.osoby[k.os] ? 'kategorie' : majitel ? 'karta' : t.w ? 'bezjmena' : 'ucet';
   const nazvyTypu = { hotovost: 'Výběr hotovosti', splatka: 'Splátka kreditní karty', urok: 'Úrok', odmena: 'Odměna za placení kartou' };
   const jmeno = zm.n || pr.n || (z && z[1]) || nazvyTypu[t.t]
     || (t.m ? nadpis(t.m) : t.n ? nadpis(t.n) : t.x && t.x.length < 40 ? t.x : t.q ? 'Účet ' + t.q : 'Platba');
   return {
-    id: t.i, t, d: t.d, m: t.d.slice(0, 7), a: t.a, klic, jmeno, kat, duvod, os, duvodO,
+    id: t.i, t, d: t.d, m: t.d.slice(0, 7), a: t.a, klic, jmeno, kat, duvod, os, duvodO, zvolena,
     druh: k.d, g: k.g, typ: v.typ, vypis: v.id,
     kdo: t.w ? (majitel ? D.osoby[majitel].n : (S.karty[t.w] && S.karty[t.w].n) || 'Karta ' + t.w) : 'Převody a účet',
     hledat: norm([jmeno, t.m, t.n, t.x, t.l, t.q, k.n, D.osoby[os].n, Math.abs(t.a)].join(' '))
