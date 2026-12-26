@@ -561,11 +561,11 @@ function nastaveni() {
   return [pas, obsah];
 }
 
-/* Knihovna na čtení PDF se stáhne až ve chvíli, kdy je potřeba */
+/* Knihovna na čtení PDF se stáhne až ve chvíli, kdy je potřeba. Otisky hlídají, že ji nikdo nepodvrhl: jiný soubor prohlížeč nespustí. */
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 let pdfjs;
-const skript = src => new Promise((ok, ne) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ne(new Error('Nepodařilo se stáhnout knihovnu na čtení PDF.')); document.head.append(s); });
-const nactiPdfjs = () => pdfjs ??= (async () => { await skript(PDFJS + 'pdf.min.js'); await skript(PDFJS + 'pdf.worker.min.js'); return window.pdfjsLib || window['pdfjs-dist/build/pdf']; })().catch(e => { pdfjs = null; throw e; });
+const skript = (soubor, otisk) => new Promise((ok, ne) => { const s = document.createElement('script'); s.crossOrigin = 'anonymous'; s.integrity = 'sha512-' + otisk; s.src = PDFJS + soubor; s.onload = ok; s.onerror = () => ne(new Error('Nepodařilo se stáhnout knihovnu na čtení PDF.')); document.head.append(s); });
+const nactiPdfjs = () => pdfjs ??= (async () => { await skript('pdf.min.js', 'q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ=='); await skript('pdf.worker.min.js', 'BbrZ76UNZq5BhH7LL7pn9A4TKQpQeNCHOo65/akfelcIBbcVvYWOFQKPXIrykE3qZxYjmDX573oa4Ywsc7rpTw=='); return window.pdfjsLib || window['pdfjs-dist/build/pdf']; })().catch(e => { pdfjs = null; throw e; });
 
 async function nahraj(soubory) {
   if (!db || !nastaveniNactena) { hlaska('Databáze není dostupná, výpisy teď nejde uložit.'); return; }
