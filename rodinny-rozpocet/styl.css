@@ -134,6 +134,7 @@ section { margin-bottom: 40px; }
 .plus { color: var(--plus); }
 .vpravo { text-align: end; }
 .kategorie small:not(.vpravo) { grid-column: 2; overflow: hidden; text-overflow: ellipsis; }
+.kategorie small.celkem { grid-column: 2 / -1; }
 .kategorie small.vpravo { grid-column: 3; white-space: nowrap; }
 .drah { position: relative; grid-column: 2 / -1; height: 8px; margin: 5px 0 3px; background: var(--plocha); border-radius: 4px; }
 .drah i { display: block; height: 100%; background: var(--c, var(--g-domov)); border-radius: 0 4px 4px 0; }

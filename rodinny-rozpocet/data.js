@@ -201,6 +201,19 @@ function prepocti() {
   D.nezarazene = D.tx.filter(r => r.kat === 'nezarazeno');
 }
 
+/* Vlastní kategorie mimo rodinnou útratu (třeba firemní výdaje): kolik se zaplatilo a kolik se vrátilo */
+const zvlast = k => k.vlastni && k.d === 'x';
+function mimoRozpocet(tx) {
+  const m = {};
+  for (const r of tx) {
+    if (!zvlast(D.kat[r.kat])) continue;
+    const e = m[r.kat] ??= { zaplaceno: 0, vraceno: 0, n: 0 };
+    if (r.a < 0) e.zaplaceno -= r.a; else e.vraceno += r.a;
+    e.n++;
+  }
+  return m;
+}
+
 /* Měsíční průměr kategorií jen pro jednu osobu */
 function prumerOsoby(os) {
   if (!os) return D.prumer.kat;

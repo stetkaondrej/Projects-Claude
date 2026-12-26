@@ -52,6 +52,13 @@ Co nesedí nikam, skončí v Nezařazených.
 
 Co patří Rodině a co se řídí kartou, změníš v Nastavení tužkou u kategorie.
 
+## Výdaje, které se nemají počítat
+
+Vlastní kategorie může být mimo rodinnou útratu, třeba firemní nákupy, které ti
+firma proplatí. Nastavíš to tužkou u kategorie: **Počítat do rodinné útraty → Ne**.
+Platby pak nezkreslí součty ani průměry. Přehled je ukáže zvlášť i s tím, kolik se
+ještě nevrátilo. Aby to sedělo, dej do stejné kategorie i peníze, které přijdou zpět.
+
 ## Co si aplikace pamatuje
 
 Když měníš platbu, dole vybereš, pro co to platí:
