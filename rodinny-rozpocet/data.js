@@ -10,6 +10,7 @@ const S = {
   pravidla: {},      /* klíč příjemce -> { c: kategorie, n: název, o: osoba }   */
   zmeny: {},         /* id jednoho pohybu -> { c, n, o }                  */
   karty: {},         /* poslední 4 čísla karty -> { o: osoba }            */
+  rucni: {},         /* ručně přidané platby: id -> { d, a, n, c, o, h: hotově, sp: id platby z výpisu } */
   osoby: {}          /* štítky "pro koho": id -> { n: jméno }             */
 };
 
@@ -56,18 +57,18 @@ function znacka(text) {
 const slug = s => norm(s).replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 function klicPohybu(t, z) {
-  if (t.t === 'karta' || t.t === 'vratka') return 'm_' + (z && z[1] ? slug(z[1]) : slug(norm(t.m).slice(0, 13)));
+  if (t.t === 'karta' || t.t === 'vratka' || (t.t === 'rucni' && t.m)) return 'm_' + (z && z[1] ? slug(z[1]) : slug(norm(t.m).slice(0, 13)));
   if (t.q) return 'u_' + t.q.replace(/\W+/g, '-') + (t.s === '0138' ? '_mzda' : '');
   return 't_' + t.t;
 }
 
 /* Pravidlo může platit i jen pro část plateb jednoho příjemce:
    k = kdo platil kartou, z = zpráva začíná stejným slovem ("Obědy..."), a = stejná částka převodu */
-const slovoZpravy = t => t.t === 'karta' || t.t === 'vratka' ? '' : (norm(t.x).match(/[A-Z]{3,}/) || [''])[0];
+const slovoZpravy = t => ['karta', 'vratka', 'rucni'].includes(t.t) ? '' : (norm(t.x).match(/[A-Z]{3,}/) || [''])[0];
 const CASTI = {
   k: t => t.w ? osobaKarty(t.w) || t.w : '',
   z: slovoZpravy,
-  a: t => t.t === 'karta' || t.t === 'vratka' ? '' : Math.round(Math.abs(t.a) * 100) + (t.a > 0 ? 'p' : '')
+  a: t => ['karta', 'vratka', 'rucni'].includes(t.t) ? '' : Math.round(Math.abs(t.a) * 100) + (t.a > 0 ? 'p' : '')
 };
 const klicCasti = (klic, typ, hodnota) => `${klic}__${typ}_${hodnota}`;
 
@@ -91,9 +92,9 @@ function najdiPravidlo(t, klic) {
    Pořadí: 1. ruční změna  2. tvoje pravidlo  3. druh pohybu  4. slovník obchodníků  5. zpráva */
 function zarad(t, v, vlastni) {
   const karta = t.t === 'karta' || t.t === 'vratka';
-  const z = znacka(karta ? t.m : t.n);
+  const rucni = t.t === 'rucni', z = znacka(karta || rucni ? t.m : t.n);
   const klic = klicPohybu(t, z);
-  const zm = S.zmeny[t.i] || {}, pr = najdiPravidlo(t, klic);
+  const zm = { ...(rucni ? { c: t.r.c, o: t.r.o } : {}), ...Object.fromEntries(Object.entries(S.zmeny[t.i] || {}).filter(x => x[1])) }, pr = najdiPravidlo(t, klic);
   let kat = '', duvod = '';
   const zkus = (k, d) => { if (!kat && k && D.kat[k]) { kat = k; duvod = d; } };
   zkus(zm.c, 'rucne');
@@ -119,12 +120,14 @@ function zarad(t, v, vlastni) {
   const os = osoba(zvolena) || (D.osoby[k.os] ? k.os : majitel || 'rodina');
   const duvodO = osoba(zm.o) ? 'rucne' : osoba(pr.o) ? 'pravidlo' : D.osoby[k.os] ? 'kategorie' : majitel ? 'karta' : t.w ? 'bezjmena' : 'ucet';
   const nazvyTypu = { hotovost: 'Výběr hotovosti', splatka: 'Splátka kreditní karty', urok: 'Úrok', odmena: 'Odměna za placení kartou' };
-  const jmeno = zm.n || pr.n || (z && z[1]) || nazvyTypu[t.t]
+  const jmeno = zm.n || (rucni && t.m) || pr.n || (z && z[1]) || nazvyTypu[t.t]
     || (t.m ? nadpis(t.m) : t.n ? nadpis(t.n) : t.x && t.x.length < 40 ? t.x : t.q ? 'Účet ' + t.q : 'Platba');
   return {
-    id: t.i, t, d: t.d, m: t.d.slice(0, 7), a: t.a, klic, jmeno, kat, duvod, os, duvodO, zvolena,
+    id: t.i, t, d: t.d, m: t.d.slice(0, 7), a: t.a, u: t.a, klic,   /* u = kolik se počítá do součtů */
+    rucni, hotove: rucni && !!t.r.h,
+    jmeno, kat, duvod, os, duvodO, zvolena,
     druh: k.d, g: k.g, typ: v.typ, vypis: v.id,
-    kdo: t.w ? (majitel ? D.osoby[majitel].n : (S.karty[t.w] && S.karty[t.w].n) || 'Karta ' + t.w) : 'Převody a účet',
+    kdo: t.w ? (majitel ? D.osoby[majitel].n : (S.karty[t.w] && S.karty[t.w].n) || 'Karta ' + t.w) : rucni ? (t.r.h ? 'Hotově' : 'Přidáno ručně') : 'Převody a účet',
     hledat: norm([jmeno, t.m, t.n, t.x, t.l, t.q, k.n, D.osoby[os].n, Math.abs(t.a)].join(' '))
   };
 }
@@ -160,8 +163,8 @@ function souhrn(tx) {
   for (const r of tx) {
     if (r.druh === 'x') continue;
     const k = s.kat[r.kat] ??= { c: 0, n: 0 };
-    k.c += r.druh === 'v' ? -r.a : r.a; k.n++;
-    if (r.druh === 'v') { s.utraceno -= r.a; s.g[r.g] = (s.g[r.g] || 0) - r.a; s.os[r.os] = (s.os[r.os] || 0) - r.a; s.n++; } else s.prijmy += r.a;
+    k.c += r.druh === 'v' ? -r.u : r.u; k.n++;
+    if (r.druh === 'v') { s.utraceno -= r.u; s.g[r.g] = (s.g[r.g] || 0) - r.u; s.os[r.os] = (s.os[r.os] || 0) - r.u; s.n++; } else s.prijmy += r.u;
   }
   s.zbylo = s.prijmy - s.utraceno;
   return s;
@@ -175,7 +178,11 @@ function prepocti() {
   const vypisy = Object.values(S.vypisy).sort((a, b) => a.od < b.od ? -1 : 1);
   const vlastni = new Set(vypisy.map(v => v.ucet));
   D.vypisy = vypisy;
-  D.tx = vypisy.flatMap(v => v.tx.map(t => zarad(t, v, vlastni))).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : a.id < b.id ? 1 : -1);
+  /* ruční platba, která už je i ve výpisu (sp), se nepočítá podruhé */
+  const veVypisu = new Set(vypisy.flatMap(v => v.tx.map(t => t.i)));
+  const rucni = Object.entries(S.rucni).filter(([, r]) => r && r.d && !veVypisu.has(r.sp))
+    .map(([id, r]) => zarad({ i: id, d: r.d, p: r.d, a: r.a, t: 'rucni', m: r.n || '', r }, { typ: 'rucni', id: '' }, vlastni));
+  D.tx = [...rucni, ...vypisy.flatMap(v => v.tx.map(t => zarad(t, v, vlastni)))].sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : a.id < b.id ? 1 : -1);
   /* vratka na účet nemá kartu: dostane štítek toho, kdo u stejného obchodu nakoupil naposledy */
   const kupujici = {};
   for (const r of D.tx) if (r.druh === 'v' && r.a < 0) kupujici[r.jmeno] = r.os;   /* pro vratky starší než první nákup */
@@ -184,6 +191,7 @@ function prepocti() {
     if (r.a < 0) kupujici[r.jmeno] = r.os;
     else if (r.duvodO === 'ucet' && kupujici[r.jmeno]) { r.os = kupujici[r.jmeno]; r.duvodO = 'vratka'; r.hledat += ' ' + norm(D.osoby[r.os].n); }
   }
+  rozepisHotovost();
   D.podleId = Object.fromEntries(D.tx.map(r => [r.id, r]));
   D.klice = {};
   for (const r of D.tx) (D.klice[r.klic] ??= []).push(r);
@@ -222,11 +230,48 @@ function mimoRozpocet(tx) {
   return m;
 }
 
+/* Výběr z bankomatu je výdaj. Když pak napíšeš, za co se hotovost utratila, o tolik se
+   výběr ve stejném měsíci sníží, jinak by se stejné peníze počítaly dvakrát. */
+function rozepisHotovost() {
+  const zbyva = {};
+  for (const r of D.tx) if (r.hotove && r.a < 0 && (r.druh === 'v' || zvlast(D.kat[r.kat]))) zbyva[r.m] = (zbyva[r.m] || 0) - r.a;
+  for (const r of [...D.tx].reverse()) {
+    if (r.t.t !== 'hotovost' || r.druh !== 'v' || r.a >= 0 || !zbyva[r.m]) continue;
+    r.rozepsano = Math.min(zbyva[r.m], -r.a);
+    r.u = r.a + r.rozepsano; zbyva[r.m] -= r.rozepsano;
+  }
+}
+
+/* ---------- Párování: která ruční platba je která ve výpisu ----------
+   Stejný směr, částka se smí lišit o 1 Kč (zaokrouhlení) a datum o 4 dny. Bere se nejbližší shoda. */
+function najdiPary(rucni) {
+  const obsazene = new Set(Object.values(S.rucni).map(r => r && r.sp).filter(Boolean)), dny = (a, b) => Math.abs(utc(a) - utc(b)) / DEN;
+  const moznosti = [];
+  for (const r of rucni) for (const x of D.tx) {
+    if (x.rucni || obsazene.has(x.id) || ['splatka', 'urok', 'odmena'].includes(x.t.t) || (x.a > 0) !== (r.a > 0)) continue;
+    const rozdil = Math.abs(x.a - r.a), posun = Math.min(dny(x.d, r.d), dny(x.t.p, r.d));
+    if (rozdil > 1 || posun > 4) continue;
+    const podobne = norm(r.n).split(' ').some(s => s.length > 3 && x.hledat.includes(s));
+    moznosti.push({ r, x, cena: rozdil * 2 + posun + (podobne ? 0 : 3) });
+  }
+  const pary = [], mam = new Set();
+  for (const m of moznosti.sort((a, b) => a.cena - b.cena)) if (!mam.has(m.r.id) && !mam.has(m.x.id)) { mam.add(m.r.id); mam.add(m.x.id); pary.push(m); }
+  return pary;
+}
+
+/* Ruční platby kartou nebo z účtu, které už měly být ve výpisech, ale nejsou */
+function nenalezene() {
+  const ucty = Object.values(D.vypisy.reduce((o, v) => { (o[v.ucet] ??= []).push(v); return o; }, {}));
+  return !ucty.length ? [] : D.tx.filter(r => r.rucni && !r.hotove && !r.t.r.ok && ucty.every(vs => utc(vs.at(-1).do) >= utc(r.d) + 5 * DEN));
+}
+
+const dnesni = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
 /* Měsíční průměr kategorií jen pro jednu osobu */
 function prumerOsoby(os) {
   if (!os) return D.prumer.kat;
   const p = {}, n = D.uplne.length || 1;
-  for (const r of D.tx) if (r.os === os && r.druh === 'v' && D.uplne.includes(r.m)) p[r.kat] = (p[r.kat] || 0) - r.a / n;
+  for (const r of D.tx) if (r.os === os && r.druh === 'v' && D.uplne.includes(r.m)) p[r.kat] = (p[r.kat] || 0) - r.u / n;
   return p;
 }
 

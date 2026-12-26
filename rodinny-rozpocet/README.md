@@ -52,6 +52,21 @@ Co nesedí nikam, skončí v Nezařazených.
 
 Co patří Rodině a co se řídí kartou, změníš v Nastavení tužkou u kategorie.
 
+## Ručně přidané platby
+
+Tlačítkem **+** přidáš platbu hned, jak ji zaplatíš. Přehled pak ukazuje, kolik
+jste utratili dnes a tento měsíc, i když ještě nemáš výpis.
+
+Aby se nic nepočítalo dvakrát:
+
+- **Kartou nebo z účtu**: po nahrání výpisu aplikace najde platbu se stejnou částkou
+  (rozdíl nejvýš 1 Kč) a datem (nejvýš 4 dny vedle). Ruční záznam skryje a platbě
+  z výpisu dá tvoji kategorii a osobu.
+- **Hotově**: částka se odečte od výběrů z bankomatu ve stejném měsíci.
+- Když se ruční platba ve výpisu nenajde, Přehled na to upozorní a necháš ji, nebo smažeš.
+
+Funkce, které to dělají, jsou v `data.js`: `najdiPary` a `rozepisHotovost`.
+
 ## Když jednomu příjemci platí víc lidí
 
 - **Podle karty**: tlačítko se ukáže, když stejnému obchodu platí víc karet. Každá
