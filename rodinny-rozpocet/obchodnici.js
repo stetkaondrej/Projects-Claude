@@ -60,7 +60,7 @@ const KATEGORIE = {
 const OSOBY = { rodina: 'Rodina' };
 
 /* Ikony nabízené pro vlastní kategorie */
-const IKONY_VLASTNI = ['tag', 'briefcase', 'baby', 'bike', 'music', 'book-open', 'wrench', 'flower-2', 'wine', 'gamepad-2'];
+const IKONY_VLASTNI = ['tag', 'user', 'briefcase', 'baby', 'bike', 'music', 'book-open', 'wrench', 'flower-2', 'wine', 'gamepad-2'];
 
 const ZNACKY = [
   /* --- výjimky, které musí být první --- */

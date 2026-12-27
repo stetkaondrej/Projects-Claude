@@ -15,7 +15,7 @@ databázi aplikace na claude.ai a vidí je jen vlastník a pozvaní editoři.
 | **Přehled** | Útrata, příjmy a zůstatek za měsíc nebo rok, kategorie proti průměru, přepínání podle osoby |
 | **Nahrát výpis** (tlačítko nahoře) | Přidání dalších výpisů: girokonto i kreditní karty |
 | **Pohyby** | Hledání a filtry, klepnutím na platbu změníš kategorii, štítek nebo název |
-| **Pohyby › K zařazení** | Příjemci, které aplikace nepoznala. Vybereš kategorii, případně štítek, a hotovo |
+| **Pohyby › K zařazení** | Příjemci, které aplikace nepoznala. Vybereš kategorii, případně štítek, a hotovo. U účtu bez jména si připíšeš poznámku |
 | **Vyhodnocení** | Příjmy a výdaje po měsících, tabulka kategorií a osob, největší příjemci, pravidelné platby, co prověřit |
 | **Nastavení** | Štítky, čí je která karta, limity, vlastní kategorie, zapamatovaná pravidla, export do CSV |
 
@@ -41,6 +41,19 @@ Platí první bod, který sedí:
 5. zpráva pro příjemce (třeba „oběd“ nebo „pojištění“)
 
 Co nesedí nikam, skončí v Nezařazených.
+
+## Poznámka k účtu bez jména
+
+U některých převodů výpis uvádí jen číslo účtu, ne komu patří. K takovému účtu
+jde napsat **Poznámka k účtu**, třeba „kapesné“:
+
+- v *Pohyby › K zařazení* přímo u příjemce, uloží se hned po dopsání,
+- v detailu kterékoli platby s tím účtem, uloží se tlačítkem *Uložit*.
+
+Poznámka patří k účtu, ne k jedné platbě: ukáže se u všech jeho plateb i u těch
+z dalších výpisů. Dokud účet nemá vlastní název, vidíš ji místo čísla. Když název
+má, stojí poznámka pod ním. Najdeš podle ní platby v hledání, je i v exportu do
+CSV. Kategorii sama nemění. Smažeš ji tak, že pole vyprázdníš.
 
 ## Jak se rozhoduje, pro koho výdaj je
 

@@ -7,7 +7,7 @@
 const S = {
   vypisy: {},        /* id výpisu -> výpis s pohyby                       */
   kategorie: {},     /* vlastní kategorie, přejmenování a měsíční limity  */
-  pravidla: {},      /* klíč příjemce -> { c: kategorie, n: název, o: osoba, m: mandatorní 'a' nebo 'n' } */
+  pravidla: {},      /* klíč příjemce -> { c: kategorie, n: název, o: osoba, m: mandatorní 'a' nebo 'n', p: poznámka k účtu } */
   zmeny: {},         /* id jednoho pohybu -> { c, n, o, m, cast: [{ a: částka, c, o, m }] } */
   karty: {},         /* poslední 4 čísla karty -> { o: osoba }            */
   rucni: {},         /* ručně přidané platby: id -> { d, a, n, c, o, h: hotově, v: id výběru hotovosti, sp: id platby z výpisu } */
@@ -87,8 +87,13 @@ function najdiPravidlo(t, klic) {
   for (const p of [S.pravidla[D.podobne[zaklad(klic)]], S.pravidla[klic], cisloKarty, ...casti])
     if (p) for (const f of ['c', 'n', 'o']) if (p[f]) out[f] = p[f];
   for (const p of [S.pravidla[klic], cisloKarty, ...casti]) if (p?.m) out.m = p.m;   /* mandatorní se na jiné pobočky nepřenáší */
+  if (S.pravidla[klic]?.p) out.p = S.pravidla[klic].p;
   return out;
 }
+
+/* Výpis u některých převodů uvádí jen číslo účtu, ne komu patří. K takovému účtu jde napsat poznámku,
+   která platí pro všechny jeho platby. Dokud účet nemá název, ukazuje se poznámka místo čísla. */
+const bezJmena = t => !!t.q && !t.n;
 
 /* ---------- Zařazení jednoho pohybu ----------
    Pořadí: 1. ruční změna  2. tvoje pravidlo  3. druh pohybu  4. slovník obchodníků  5. zpráva */
@@ -124,20 +129,21 @@ function zarad(t, v, vlastni) {
   /* mandatorní výdaj: ruční změna, pravidlo, jinak podle celé kategorie. mandE = řečeno výslovně 'a' (ano), nebo 'n' (ne) */
   const mandE = zm.m || pr.m || '';
   const nazvyTypu = { hotovost: 'Výběr hotovosti', splatka: 'Splátka kreditní karty', urok: 'Úrok', odmena: 'Odměna za placení kartou' };
+  const pozn = pr.p || '';
   const jmeno = zm.n || (rucni && t.m) || pr.n || (z && z[1]) || nazvyTypu[t.t]
-    || (t.m ? nadpis(t.m) : t.n ? nadpis(t.n) : t.x && t.x.length < 40 ? t.x : t.q ? 'Účet ' + t.q : 'Platba');
+    || (t.m ? nadpis(t.m) : t.n ? nadpis(t.n) : pozn ? pozn : t.x && t.x.length < 40 ? t.x : t.q ? 'Účet ' + t.q : 'Platba');
   return {
     id: t.i, t, d: t.d, m: t.d.slice(0, 7), a: t.a, u: t.a, klic,   /* u = kolik se počítá do součtů */
     rucni, hotove: rucni && !!t.r.h,
-    jmeno, kat, duvod, os, duvodO, zvolena,
+    jmeno, pozn, kat, duvod, os, duvodO, zvolena,
     mandE, mand: jeMand(k, mandE),
     druh: k.d, g: k.g, typ: v.typ, vypis: v.id,
     kdo: t.w ? (majitel ? D.osoby[majitel].n : (S.karty[t.w] && S.karty[t.w].n) || 'Karta ' + t.w) : rucni ? (t.r.h ? 'Hotově' : 'Přidáno ručně') : 'Převody a účet',
-    hledat: textHledani(jmeno, t, kat, os)
+    hledat: textHledani(jmeno, t, kat, os, pozn)
   };
 }
 const jeMand = (k, vyslovne) => k.d === 'v' && (vyslovne || k.m) === 'a';
-const textHledani = (jmeno, t, kat, os, castka) => norm([jmeno, t.m, t.n, t.x, t.l, t.q, D.kat[kat].n, D.osoby[os].n, Math.abs(t.a), castka].join(' '));
+const textHledani = (jmeno, t, kat, os, pozn, castka) => norm([jmeno, pozn, t.m, t.n, t.x, t.l, t.q, D.kat[kat].n, D.osoby[os].n, Math.abs(t.a), castka].join(' '));
 
 /* ---------- Jedna platba rozdělená na části ----------
    Každá část má svou částku, kategorii a osobu. Co se nerozdělí, je zbytek a ten zůstane zařazený jako celá platba.
@@ -147,7 +153,7 @@ function rozdelCastku(r) {
   if (!Array.isArray(casti)) return [r];
   let zbyva = Math.round(Math.abs(r.a) * 100);
   const cast = (id, hal, kat, os, navic) => { const a = sm * hal / 100, k = D.kat[kat];
-    out.push({ ...r, id: `${r.id}#${id}`, castZ: r.id, celkem: r.a, a, u: a, kat, os, druh: k.d, g: k.g, mand: jeMand(k, navic?.mandE || r.mandE), hledat: textHledani(r.jmeno, r.t, kat, os, Math.abs(a)), ...navic }); };
+    out.push({ ...r, id: `${r.id}#${id}`, castZ: r.id, celkem: r.a, a, u: a, kat, os, druh: k.d, g: k.g, mand: jeMand(k, navic?.mandE || r.mandE), hledat: textHledani(r.jmeno, r.t, kat, os, r.pozn, Math.abs(a)), ...navic }); };
   casti.forEach((x, i) => {
     const hal = Math.min(zbyva, Math.round(x.a * 100));
     if (!(hal > 0)) return;

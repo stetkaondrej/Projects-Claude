@@ -86,6 +86,7 @@ h2 { font-size: 21px; line-height: 1.2; font-weight: 700; margin: 0 0 14px; }
 h3 { font-size: 15px; font-weight: 600; color: var(--ink2); margin: 22px 0 6px; }
 small { font-size: 14px; color: var(--ink2); }
 button, input, select { font: inherit; color: inherit; } select { text-overflow: ellipsis; }
+input::placeholder { color: var(--ink2); opacity: 1; }
 button { background: none; border: 0; padding: 0; cursor: pointer; text-align: start; }
 button:disabled { cursor: default; opacity: .4; }
 :focus-visible { outline: 3px solid var(--odkaz); outline-offset: 2px; }
@@ -136,7 +137,7 @@ h1 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; margin: 0; margi
   .pas dl > div { display: block; padding: 0; border: 0; } .pas dl > div > dd { max-width: none; text-align: start; }
 }
 .nadpisradek { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; margin-bottom: 14px; }
-.nadpisradek .velky { max-width: 22ch; }
+.nadpisradek .velky { max-width: 22ch; } .velky.prijemce { overflow-wrap: break-word; min-width: 0; text-wrap: wrap; }
 #pas select { background: var(--pas2); color: #fff; border: 1px solid #ffffff3d; border-radius: 14px; height: 44px; padding: 0 12px; }
 
 .graf { position: relative; align-self: end; }
@@ -322,6 +323,7 @@ dialog::backdrop { background: light-dark(#17305c57, #02060e8c); }
 .udaje { margin: 0 0 14px; } .udaje div { display: grid; grid-template-columns: 8em minmax(0, 1fr); gap: 10px; padding: 5px 0; font-size: 15px; }
 .udaje dt { color: var(--ink2); } .udaje dd { margin: 0; overflow-wrap: anywhere; }
 .pole { display: grid; gap: 4px; font-size: 15px; color: var(--ink2); margin-bottom: 12px; } .pole input, .pole select { color: var(--ink); }
+.poznamka { min-width: 0; } .poznamka input { width: 100%; } .poznamka small { line-height: 1.35; } .prirad .poznamka { margin-bottom: 0; }
 .telo h3 { margin: 22px 0 8px; font-size: 17px; color: var(--ink); } .telo h3:first-child { margin-top: 4px; } .telo h3 small { font-weight: 400; margin-inline-start: 6px; }
 .telo h4 { margin: 14px 0 6px; font-size: 14px; font-weight: 600; color: var(--ink2); }
 .volby { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(8em, 40%), 1fr)); gap: 8px; }
