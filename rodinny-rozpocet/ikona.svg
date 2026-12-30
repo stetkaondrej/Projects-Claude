@@ -1,17 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <title>Rodinný rozpočet</title>
-  <defs>
-    <linearGradient id="a" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#BDE8FF"/><stop offset="1" stop-color="#6CC4FC"/></linearGradient>
-    <linearGradient id="b" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#74CBFF"/><stop offset="1" stop-color="#1F86F2"/></linearGradient>
-    <linearGradient id="c" x1="0" y1="0" x2=".45" y2="1"><stop offset="0" stop-color="#3C9DFF"/><stop offset="1" stop-color="#0A48BE"/></linearGradient>
-    <linearGradient id="s" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#0F5FD0" stop-opacity=".5"/><stop offset=".45" stop-color="#1470E0" stop-opacity=".16"/><stop offset="1" stop-color="#1470E0" stop-opacity="0"/></linearGradient>
-    <clipPath id="ka"><rect x="72" y="268" width="150" height="168" rx="50"/></clipPath>
-    <clipPath id="kb"><rect x="181" y="172" width="150" height="264" rx="50"/></clipPath>
-  </defs>
-  <rect width="512" height="512" fill="#fff"/>
-  <rect x="72" y="268" width="150" height="168" rx="50" fill="url(#a)"/>
-  <rect x="141" y="172" width="81" height="264" fill="url(#s)" clip-path="url(#ka)" opacity=".75"/>
-  <rect x="181" y="172" width="150" height="264" rx="50" fill="url(#b)"/>
-  <rect x="250" y="76" width="81" height="360" fill="url(#s)" clip-path="url(#kb)"/>
-  <rect x="290" y="76" width="150" height="360" rx="50" fill="url(#c)"/>
+  <rect width="1024" height="1024" fill="#020930"/>
+  <path d="M127 758V488Q127 456 159 456H195Q227 456 227 488V758Z" fill="#f2f2f2"/>
+  <path d="M245 758V552Q245 520 277 520H313Q345 520 345 552V758Z" fill="#ff5a1f"/>
+  <path d="M403 758V380Q403 348 435 348H471Q503 348 503 380V758Z" fill="#f2f2f2"/>
+  <path d="M521 758V282Q521 250 553 250H589Q621 250 621 282V758Z" fill="#ff5a1f"/>
+  <path d="M679 758V315Q679 283 711 283H747Q779 283 779 315V758Z" fill="#f2f2f2"/>
+  <path d="M797 758V434Q797 402 829 402H865Q897 402 897 434V758Z" fill="#ff5a1f"/>
+  <rect x="105" y="758" width="814" height="16" rx="8" fill="#46528a"/>
 </svg>
